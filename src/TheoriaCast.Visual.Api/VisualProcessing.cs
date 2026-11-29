@@ -114,6 +114,12 @@ internal static class EditRecipes
 
     public static bool Matches(ProcessingEngine recorded, ProcessingEngine current, EditSettings settings)
     {
+        // The frozen 0.3.1 Image package preserves the 0.3.0 pixel operations.
+        // Compare using the recorded name without changing either recipe or the executing engine.
+        if (recorded.Libraries.GetValueOrDefault(ImageProvider) == "0.3.0" &&
+            current.Libraries.GetValueOrDefault(ImageProvider)?.Split('+', 2)[0] == "0.3.1")
+            current = current with { Libraries = new Dictionary<string, string>(current.Libraries) { [ImageProvider] = "0.3.0" } };
+
         if (recorded.FixedParameters.ContainsKey(JpegOrientationKey))
             return SameMap(recorded.FixedParameters, current.FixedParameters) && SameRuntime(recorded, current);
 
@@ -126,9 +132,9 @@ internal static class EditRecipes
         if (libraries.GetValueOrDefault("AIKernel.Providers.Flux") == "0.1.5" ||
             libraries.GetValueOrDefault("AIKernel.Providers.Flux.Cuda") == "0.1.5")
             libraries["FLUX ABI"] = "1";
-        // 0.3.0 preserves 0.2.0 behavior while the new background edge options are inactive.
+        // The old background operation had no edge-refinement options.
         if (UsesLegacyImageProvider(recorded) && !RefinesEdges(settings) &&
-            libraries.GetValueOrDefault(ImageProvider) == "0.3.0")
+            libraries.GetValueOrDefault(ImageProvider) is "0.3.0" or "0.3.1")
             libraries[ImageProvider] = LegacyImageProviderVersion;
         return SameMap(recorded.FixedParameters, parameters) && SameRuntime(recorded, current with { Libraries = libraries });
     }

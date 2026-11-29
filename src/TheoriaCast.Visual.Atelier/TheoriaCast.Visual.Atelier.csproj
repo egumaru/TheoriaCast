@@ -2,7 +2,7 @@
   <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../TheoriaCast.Visual/TheoriaCast.Visual.csproj" />
-    <PackageReference Include="AIKernel.Providers.Distributed" Version="[0.1.4]" />
+    <PackageReference Include="AIKernel.Providers.Distributed" Version="[0.3.1]" />
     <Content Update="wwwroot/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

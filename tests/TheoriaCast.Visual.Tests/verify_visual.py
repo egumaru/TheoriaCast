@@ -193,7 +193,7 @@ def cpu_checks(server, photo, matting):
     recipe = server.get("/recipes/" + source_recipe_id)
     output = job["items"][0]["output"]
     assert recipe["input"] == refs[0] and recipe["engine"]["algorithm"] == "OpenCV NPR"
-    assert recipe["engine"]["libraries"]["AIKernel.Providers.Image"] == "0.3.0"
+    assert recipe["engine"]["libraries"]["AIKernel.Providers.Image"].split("+")[0] == "0.3.1"
     assert recipe_packet(image(server, output)) == recipe
 
     set_view = server.post("/sets", {"name": "実機確認セット", "jobId": job["id"]}, 201)

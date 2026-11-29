@@ -23,13 +23,18 @@ The shared C# data contracts for Unity and .NET are available as **org.theoriaca
 
 ### Build and test
 
-Use the .NET 10 SDK. The API uses the AIKernel 0.1.4 distributed hosting provider.
+Download `TheoriaCast-Atelier-0.2.5-preview.1.zip` from [the preview release](https://github.com/Egumaru/TheoriaCast/releases/tag/atelier-v0.2.5-preview.1) and extract it. The archive includes all 13 pinned AIKernel packages in `vendor/nuget`. For a Git checkout, copy that folder from the same release. Keep the root `NuGet.Config` alongside the two solutions. Other dependencies use nuget.org. Use the SDK version in `global.json`.
+
+先行版ZIPを展開し、ルートで以下を実行します。AIKernelの依存13点は同梱のローカルフィードから復元されます。起動方法は[音のアトリエ](src/TheoriaCast.Music/README.md)と[素材のアトリエ](src/TheoriaCast.Visual/README.md)の各ガイドに記載しています。
 
 ```sh
 dotnet restore TheoriaCast.Music.slnx
 dotnet build TheoriaCast.Music.slnx -c Release --no-restore
 dotnet run --project tests/TheoriaCast.Music.Tests -c Release --no-build
 python src/TheoriaCast.Music/checks/singing_check.py
+dotnet restore TheoriaCast.Visual.slnx
+dotnet build TheoriaCast.Visual.slnx -c Release --no-restore
+dotnet run --project tests/TheoriaCast.Visual.UnitTests -c Release --no-build
 ```
 
 To build four self-contained distribution archives, run `python src/TheoriaCast.Music/package.py` with Python 3.11+ and the .NET 10 SDK. The release contains two separate applications on each OS. Model weights and external music engines are supplied by each user.

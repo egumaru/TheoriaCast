@@ -1,0 +1,13 @@
+a33c55d9b5d5efa3cc6f64c1ebf52cdefc3f847c74fdd094f06bd4429e878f34  AIKernel.Enums.0.3.0.nupkg
+bc49fce75bce77b85b725aa4f496fbd0f9c053b6255fd07de5d4c994d0893296  AIKernel.Dtos.0.3.0.nupkg
+8e420a304b3da3b0f93677fec10d8d95607bea413f64745155eb37bca17135cf  AIKernel.Abstractions.0.3.0.nupkg
+8123e908a645e917ac9fb1a6a855c65898f6a2751ee301d0889592dafe37736c  AIKernel.Common.0.3.0.nupkg
+b3bf68806cd89ff1c8c4322ce9359cda9ebe989299795843d5eeb469e9a95cb3  AIKernel.Core.0.3.0.nupkg
+c65019fed345a42a895498f68ce4ab5d1ce6ede867d976e87642d904d099bbbb  AIKernel.Kernel.0.3.0.nupkg
+974c32b9585fbd6d85ab6f1258a9482da688116a28d8481dc43fee7c176c8f1d  AIKernel.Providers.LocalLlm.0.3.0.nupkg
+4b10cf29dd4e1bb4b6414dcd79b0e8fc650e5700a16bf3b8d2e6d2a73764c459  AIKernel.Contracts.Images.0.3.1.nupkg
+405f7e7092e7ef0ad512cedc6d72ab5bbfa32147d76e6f96f9fd9dce62375a79  AIKernel.Providers.Image.0.3.1.nupkg
+3e028cbc036c7819703e9003c76d107bbe1015de01ccda51daab3ab63b7e3253  AIKernel.Hosting.0.3.1.nupkg
+7a6d9a05b2363562918e49a3726fb64f12086094729bb83990c7cbcdc191d1c4  AIKernel.Providers.Distributed.0.3.1.nupkg
+fefcc50eff0710a23a89590b3ba2e1b95479ed1530ca4f144dd2afe6b7e042be  AIKernel.Providers.Flux.Cuda.0.3.1.nupkg
+1da5d6255d58bbea12f74fa4b0c2d4b585f998657b26a74b3d8c95cdb337fdd4  AIKernel.Providers.Flux.0.3.1.nupkg

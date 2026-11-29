@@ -1,4 +1,4 @@
-"""Exercise the edge-refinement options with official 0.2.0 and 0.3.0 Visual API builds."""
+"""Exercise edge refinement and replay with the baseline and bundled Visual API builds."""
 
 import argparse
 from base64 import b64encode
@@ -16,7 +16,7 @@ from verify_visual import CHUNK, ROOT, Server, atelier_check, executable, image,
 
 
 BASELINE = "0.2.0"
-CANDIDATE = "0.3.0"
+CANDIDATE = "0.3.1"
 PROVIDER = "AIKernel.Providers.Image"
 DEFAULTS = {"maskRefineRadius": 0, "maskErodePx": 0, "decontaminateEdge": False}
 REFINED = {"maskRefineRadius": 6, "maskErodePx": 1, "decontaminateEdge": True}
@@ -61,7 +61,7 @@ def verify(server, reference, old_data, old_recipe, old_stylization):
     replay, frozen = result(server, job, use_mcp=True)
     assert replay == old_data and frozen == old_recipe
     pinned = server.get("/jobs/" + job["id"])["items"][0]["pinnedEngine"]
-    assert pinned["libraries"][PROVIDER] == CANDIDATE
+    assert pinned["libraries"][PROVIDER].split("+", 1)[0] == CANDIDATE
     style_data, style_recipe = old_stylization
     styled, frozen_style = result(server, server.mcp("replay_recipe", request={"recipeId": style_recipe["id"]}), use_mcp=True)
     assert styled == style_data and frozen_style == style_recipe
@@ -70,7 +70,7 @@ def verify(server, reference, old_data, old_recipe, old_stylization):
 
     background = {"operation": "background", "background": "transparent"}
     zero, recipe = result(server, submit(server, reference, background))
-    assert recipe["engine"]["libraries"][PROVIDER] == CANDIDATE
+    assert recipe["engine"]["libraries"][PROVIDER] == pinned["libraries"][PROVIDER]
     assert all(recipe["settings"][key] == value for key, value in DEFAULTS.items())
     assert pixels(zero) == pixels(old_data)
     refined, applied = result(server, submit(server, reference, {**background, **REFINED}))
@@ -89,7 +89,7 @@ def verify(server, reference, old_data, old_recipe, old_stylization):
     change = {"parameter": "maskRefineRadius", "value": REFINED["maskRefineRadius"]}
     _, migrated = result(server, server.post("/recipes/replay", {"recipeId": old_recipe["id"], "change": change}, 202))
     assert migrated["parentId"] == old_recipe["id"] and migrated["change"] == change
-    assert migrated["engine"]["libraries"][PROVIDER] == CANDIDATE
+    assert migrated["engine"]["libraries"][PROVIDER] == pinned["libraries"][PROVIDER]
     assert migrated["settings"] == {**old_recipe["settings"], **DEFAULTS, "maskRefineRadius": change["value"]}
     assert server.get("/recipes/" + old_recipe["id"]) == old_recipe
 
