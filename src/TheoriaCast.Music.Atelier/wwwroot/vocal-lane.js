@@ -115,7 +115,7 @@
     }
     gap(cursor,report.summary.total_bars);
   }
-  async function load(track,range,draw){
+  async function load(track,range,draw,useScoreGrid){
     const rev=++version;++editVersion;clearTimeout(timer);id=track;report=null;blocks=[];chosen.clear();active=null;
     selectRange=range;redraw=draw;panel.hidden=true;targets.replaceChildren();strip.replaceChildren();editor.replaceChildren();notes.textContent="";controls();
     $("#waveDiagnosis").replaceChildren();$("#unplacedLyrics").textContent="";
@@ -124,7 +124,7 @@
       const r=await api("/tracks/"+encodeURIComponent(track)+"/diagnosis");
       if(rev!==version || !r.summary)return;
       const tr=tracks.find(t=>t.id===track);
-      report=r;blocks=(r.lyric_blocks??[]).map(b=>({...b,original:{...b}}));panel.hidden=false;
+      report=r;useScoreGrid?.(r.summary);blocks=(r.lyric_blocks??[]).map(b=>({...b,original:{...b}}));panel.hidden=false;
       $("#unplacedLyrics").textContent=(r.unplaced_lines??[]).map(l=>l.original).join("\n");
       $("#unplacedLyrics").parentElement.hidden=!r.unplaced_lines?.length;
       window.renderVocalDiagnosis?.($("#waveDiagnosis"),r);

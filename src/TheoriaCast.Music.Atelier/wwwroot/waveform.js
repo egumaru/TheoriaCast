@@ -129,7 +129,17 @@
     input.addEventListener("input",()=>{stop(); update();});
     input.addEventListener("change",commit);
   }
-  for (const input of [bpm,meter,offset,snap]) input.addEventListener("input",draw);
+  let gridEdited=false;
+  for (const input of [bpm,meter,offset,snap]) input.addEventListener("input",()=>{gridEdited=true;draw();});
+  function useScoreGrid(summary) {
+    if(gridEdited)return;
+    const match=/^(\d+)\/(\d+)$/.exec(summary.score_meter);
+    if(!match || !Number.isFinite(summary.score_bpm))return;
+    const quarterBeats=4*Number(match[1])/Number(match[2]);
+    if(!Number.isFinite(quarterBeats) || quarterBeats<=0)return;
+    const item=new Option(summary.score_meter,quarterBeats.toFixed(12));
+    item.dataset.score="true";meter.add(item);item.selected=true;bpm.value=summary.score_bpm;
+  }
 
   async function envelope(signal,query="") {
     const response = await fetch("/tracks/"+encodeURIComponent(id)+"/waveform"+query,
@@ -248,7 +258,8 @@
     if ($("#edit").hidden || !["trim","replace"].includes($("#editMode").value)) {stop(); return;}
     if (id===source.value) {update(); return;}
     id=source.value; overviewRequest?.abort(); cancelDetail();
-    void window.vocalLane?.load(id,select,draw);
+    gridEdited=false;meter.querySelector("option[data-score]")?.remove();
+    void window.vocalLane?.load(id,select,draw,useScoreGrid);
     overviewRequest=new AbortController();
     const signal=overviewRequest.signal;
     stop(); overview=null; view={start:0,end:0}; drag=null; history=[];
