@@ -34,10 +34,23 @@ internal static class VocalDiagnosisChecks
             score.Replace("Z5","Z4"),score.Replace("Z5","Z999999999"),score.Replace("b16|","b16-|")})
         {
             var result=Run(bad);
-            Require(result.GetProperty("status").GetString()=="unanalysable" && result.GetProperty("summary").ValueKind==JsonValueKind.Null,"Fail closed: "+bad);
+            Require(result.GetProperty("parse_status").GetString()=="unparseable" && result.GetProperty("summary").ValueKind==JsonValueKind.Null,"Fail closed: "+bad);
         }
         Require(VocalDiagnosis.Mora("キャット、コーヒー",new Dictionary<string,string>())==7,"Yoon, sokuon, long vowels");
         Require(VocalDiagnosis.Mora("きょう未知",new Dictionary<string,string>())==null,"Unresolved reading");
+        foreach(var (meter,unit,tempo,notes,count,seconds) in new[]{
+            ("3/4","1/8","1/4=120","C2D2E2|",3,1.5),("6/8","1/8","3/8=90","C3-C3|",1,4d/3),
+            ("2/4","1/16","1/4=60","z6C2|",1,2d),("4/4","1/8","1/8=120","Z|",0,4d),
+            ("5/4","1/8","1/4=100","^C5-_D5|",1,3d)}){
+            var abc=$"M:{meter}\nL:{unit}\nQ:{tempo}\nK:C\n% verse\nV: Vocal\n{notes}\nV: Ins\nZ|";
+            var measure=VocalDiagnosis.Analyze(job,abc,"provided")["summary"]!;
+            Require((int)measure["total_capacity"]! ==count && Math.Abs((double)measure["score_seconds"]!-seconds)<1e-9,"Hand counted metre "+meter);
+        }
+        Require(VocalDiagnosis.Mora("ぁ あぁ ファ んっ きって く〜 ヵヶ",new Dictionary<string,string>())==12,"Small kana, terminal sokuon and wave dash");
+        var worker=VocalDiagnosis.Analyze(job with{style="",prompt_md="Key: Gm"},score,"provided","Japanese vocals, approximately 14 seconds, clean ending");
+        Require((int)worker["summary"]!["worker_requested_model_seconds"]! ==14 &&
+            worker["summary"]!["conflicts"]!.AsArray().All(c=>(string?)c!["kind"]=="key_mismatch"),"Worker duration excluded from user declarations");
+        Require((string?)VocalDiagnosis.Analyze(job,null,"none")["parse_status"]=="no_score","Missing score");
         Require(VocalDiagnosis.Mora("今日　月",new Dictionary<string,string>{{"今日　月","きょう　つき"}})==4,"Full-width phrase dictionary");
         var unknown=JsonSerializer.SerializeToElement(mcp.DiagnoseVocalTake(new(job:job)));
         Require(unknown.GetProperty("sections")[1].GetProperty("density_ratio").ValueKind==JsonValueKind.Null,"No invented lyric allocation");
@@ -62,7 +75,8 @@ internal static class VocalDiagnosisChecks
             var request=row.GetProperty("request").Deserialize<VocalDiagnosisRequest>()!;
             string? style=row.TryGetProperty("model_style",out var value)?value.GetString():null;
             return new {id=row.GetProperty("id").GetString(),group=row.GetProperty("group").GetString(),
-                result=VocalDiagnosis.Analyze(request.job!,request.score_abc,"recorded_score",style,request.section_lines,request.whisper)};
+                result=VocalDiagnosis.Analyze(request.job!,request.score_abc,"recorded_score",style,request.section_lines,request.whisper,
+                    evidence:row.TryGetProperty("evidence",out var facts)?facts.Deserialize<VocalEvidence>():null)};
         }).ToArray();
         File.WriteAllText(output,JsonSerializer.Serialize(results,new JsonSerializerOptions{WriteIndented=true}));
     }

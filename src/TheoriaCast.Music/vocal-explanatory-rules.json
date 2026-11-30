@@ -1,0 +1,6 @@
+[
+  {"pattern":"でも","match_mode":"line_start","label":"logical_connector"},
+  {"pattern":"じゃないってことは","match_mode":"substring","label":"logical_connector"},
+  {"pattern":"ということ","match_mode":"substring","label":"explanation"},
+  {"pattern":"だからこそ","match_mode":"line_start","label":"logical_connector"}
+]

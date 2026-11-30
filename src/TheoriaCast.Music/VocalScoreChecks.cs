@@ -1,0 +1,45 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace TheoriaCast.Music;
+
+internal sealed record VocalConflict(string kind,string source,object expected,object actual,string? suggested_fix=null);
+internal static class VocalScoreChecks
+{
+    private const string SecondsPattern=@"(?i)(?<![\d.])(?:approximately\s+|about\s+|約\s*)?(\d+(?:\.\d+)?)\s*(?:seconds?\b|secs?\b|秒)";
+    private static int Pitch(string note,bool minor){
+        int value=char.ToUpperInvariant(note[0]) switch{'C'=>0,'D'=>2,'E'=>4,'F'=>5,'G'=>7,'A'=>9,_=>11};
+        if(note.Length>1)value+=note[1] is '#' or '♯'?1:-1;
+        return (value+12)%12+(minor?12:0);
+    }
+    internal static (string? Key,List<VocalConflict> Flags,Dictionary<string,string> Changes) Compare(JobSpec job,VocalAbc score,double seconds)
+    {
+        var flags=new List<VocalConflict>();
+        var changes=new Dictionary<string,string>();
+        string? targetKey=null;
+        if(Math.Abs(seconds-job.seconds)>.5)flags.Add(new("score_duration_mismatch","seconds",job.seconds,seconds));
+        if(job.bpm is {} bpm && bpm!=score.QuarterBpm)flags.Add(new("bpm_mismatch","bpm",bpm,score.QuarterBpm));
+        foreach(var (field,source) in new[]{("style",job.style),("prompt_md",job.prompt_md??"")}){
+            string revised=Regex.Replace(source,SecondsPattern,m=>{
+                string before=source[..m.Index], after=source[(m.Index+m.Length)..];
+                if(Regex.IsMatch(after,@"(?i)^\s*(?:(?:of\s+)?(?:silence|rest|intro|outro|break|pause|fade|delay)\b|の?(?:休符|無音|余韻|間奏|イントロ))") ||
+                    Regex.IsMatch(before,@"(?i)(?:silence|pause|fade|rest|intro|outro|break|delay)\s*(?:for\s+|of\s+|[:=]\s*)?$"))return m.Value;
+                if(Math.Abs(double.Parse(m.Groups[1].Value,CultureInfo.InvariantCulture)-job.seconds)<=.5)return m.Value;
+                flags.Add(new("style_duration_conflict",field,job.seconds,m.Value,"remove_duration_text"));
+                return "";
+            });
+            if(revised!=source)changes[field]=Regex.Replace(revised,@"(,\s*){2,}",", ").Trim(' ',',');
+            foreach(Match m in Regex.Matches(source,@"(?i)\b(?:BPM\s*[:=]?\s*(?<n>\d+(?:\.\d+)?)|(?<n>\d+(?:\.\d+)?)\s*BPM)\b")){
+                double value=double.Parse(m.Groups["n"].Value,CultureInfo.InvariantCulture);
+                if(value!=score.QuarterBpm)flags.Add(new("bpm_mismatch",field,value,score.QuarterBpm));
+            }
+            foreach(Match m in Regex.Matches(source,@"(?<!\w)(?:(?i:key\s*(?:(?:of|[:=])\s*)?)(?<k>[A-Ga-g][#b♯♭]?)(?<m>m\b|(?i:\s+minor\b|\s+major\b))?|(?<k>[A-G][#b♯♭]?)(?<m>m\b|(?i:\s+minor\b|\s+major\b)))(?!\w)")){
+                string root=m.Groups["k"].Value;bool minor=m.Groups["m"].Success && !m.Groups["m"].Value.Trim().Equals("major",StringComparison.OrdinalIgnoreCase);
+                targetKey??=root+(minor?"m":"");
+                if(Pitch(root,minor)!=Pitch(score.Key.TrimEnd('m'),score.Key.EndsWith('m')))flags.Add(new("key_mismatch",field,m.Value,score.Key));
+            }
+        }
+        return (targetKey,flags,changes);
+    }
+}
+
