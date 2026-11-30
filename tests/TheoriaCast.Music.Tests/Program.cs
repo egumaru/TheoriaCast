@@ -25,6 +25,11 @@ static byte[] Audio()
     return buffer.ToArray();
 }
 
+if (args is ["--calibrate-vocals",var observations,var report])
+{
+    VocalDiagnosisChecks.Calibrate(observations,report);
+    return;
+}
 var root=Directory.CreateTempSubdirectory("theoria-store-test-");
 try
 {
@@ -32,6 +37,7 @@ try
     var types=new[]{"generate_bgm","edit","mix"};
     var node=new NodeReport("A",true,10000,"idle",types);
     var store=new MusicStore(root.FullName,new Dictionary<string,string[]>{{"A",types}});
+    await VocalDiagnosisChecks.Check(store);
     var job=new JobSpec("generate_bgm","Test","",seconds:5);
     Invalid(()=>store.Submit(new("generate_vocal","Test","song")));
     var id=store.Submit(job).id;

@@ -9,6 +9,8 @@ namespace TheoriaCast.Music.Mcp;
 public sealed class MusicTools : IMcpToolProvider
 {
     private readonly IMusicLibrary store;
+    [DisplayName("diagnose_vocal_take"), Description("Read-only ABC vocal diagnosis. Supply a track/job id or a draft job, optional score_abc, section_lines (zero-based lyric indices per score section) and Whisper line cues. Unknown readings or assignments remain unmeasured.")]
+    public object DiagnoseVocalTake(VocalDiagnosisRequest input)=>store.DiagnoseVocalTake(input);
     private readonly IReadOnlyDictionary<string, AIFunction> functions;
 
     public MusicTools(IMusicLibrary store)

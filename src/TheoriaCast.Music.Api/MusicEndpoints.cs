@@ -9,6 +9,7 @@ internal sealed class MusicEndpoints(MusicStore store, ILogger<MusicEndpoints> l
 {
     private const string Client="client", Worker="worker", Json="application/json";
     public IEnumerable<ApiEndpoint> Endpoints => [
+        new("POST","/composition/diagnose-vocal-take","diagnoseVocalTake",Client,Json),
         new("GET","/version","version",Client),
         new("POST","/creator/mix-projects","mixProjects",Client,Json),
         new("GET","/creator/jobs/{id}","exportJob",Client),
@@ -48,6 +49,7 @@ internal sealed class MusicEndpoints(MusicStore store, ILogger<MusicEndpoints> l
             switch (operationId)
             {
                 case "version": return Result(MusicRelease.Of(typeof(MusicStore).Assembly));
+                case "diagnoseVocalTake": return Result(store.DiagnoseVocalTake(await Body<VocalDiagnosisRequest>()));
                 case "mixProjects": return Result(store.MixProjects(await Body<MixProjectCommand>()));
                 case "exportJob": return Result(store.GetExport(id));
                 case "exportFile": return new(200,Body:store.ExportFile(id,ct),ContentType:"application/zip",EnableRanges:true);

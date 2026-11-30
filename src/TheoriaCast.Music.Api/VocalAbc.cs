@@ -1,0 +1,128 @@
+using System.Text.RegularExpressions;
+
+namespace TheoriaCast.Music.Api;
+
+// The two-voice ABC dialect written by YuE2. Unsupported tokens invalidate the whole score.
+internal sealed class VocalAbc
+{
+    internal sealed record Bar(int Attacks, int Pickup, int PickupTick);
+    internal sealed record Section(string Name, List<Bar> Vocal, List<Bar> Instrument);
+    private static readonly Regex Token = new("""\G(?:\s+|"[A-G][#b]?[A-Za-z0-9+#b/()\-]*"|(?<rest>z)(?<length>\d*)|(?<pitch>[=^_]?[A-Ga-g][,']*)(?<length>\d*)(?<tie>-?))""");
+    private static readonly Regex Voice = new("""^V:\s*(Vocal|Ins)(?:\s+clef=treble\s+name="[^"]*"\s+snm="[^"]*")?$""");
+    private static readonly HashSet<string> SectionNames = ["intro","verse","pre-chorus","chorus","bridge","interlude","outro"];
+    internal List<Section> Sections { get; } = [];
+    internal int Bpm { get; private set; }
+    internal int Ticks { get; private set; }
+    internal string Key { get; private set; } = "";
+    internal double BarSeconds => 240d/Bpm;
+
+    internal static VocalAbc Parse(string abc)
+    {
+        if (abc.Length>262144) throw new InvalidDataException("ABC exceeds 262144 characters.");
+        var score=new VocalAbc();
+        var headers=new Dictionary<string,string>();
+        var ties=new Dictionary<string,string?> {["Vocal"]=null,["Ins"]=null};
+        string? lane=null;
+        int lineNumber=0, barCount=0;
+        foreach(var raw in abc.TrimStart('\uFEFF').Split('\n'))
+        {
+            lineNumber++;
+            string line=raw.Trim();
+            if (line.Length==0) continue;
+            InvalidDataException Error(string reason)=>new($"ABC line {lineNumber}: {reason}");
+            if (line.StartsWith('%'))
+            {
+                var name=line[1..].Trim();
+                if (!SectionNames.Contains(name)) throw Error("Unsupported section or directive: "+name);
+                if (score.Sections.Count==0)
+                {
+                    if (headers.GetValueOrDefault("M")!="4/4" || headers.GetValueOrDefault("L") is not ("1/16" or "1/32"))
+                        throw Error("Expected M:4/4 and L:1/16 or 1/32.");
+                    score.Ticks=headers["L"]=="1/16"?16:32;
+                    var tempo=Regex.Match(headers.GetValueOrDefault("Q")??"",@"^1/4\s*=\s*(\d{1,3})$");
+                    if (!tempo.Success || !int.TryParse(tempo.Groups[1].Value,out var bpm) || bpm==0)
+                        throw Error("Unsupported or missing quarter-note tempo.");
+                    score.Bpm=bpm;
+                    score.Key=headers.GetValueOrDefault("K")??"";
+                    if (!Regex.IsMatch(score.Key,@"^[A-G][#b]?m?$")) throw Error("Unsupported or missing key.");
+                }
+                score.Sections.Add(new(name,[],[]));lane=null;continue;
+            }
+            if(line.StartsWith("V:",StringComparison.Ordinal))
+            {
+                var match=Voice.Match(line);
+                if(!match.Success) throw Error("Unsupported voice declaration.");
+                lane=match.Groups[1].Value;continue;
+            }
+            if(score.Sections.Count==0 && line.Length>=2 && line[1]==':' && "XTMLQK".Contains(line[0]))
+            {
+                if(!headers.TryAdd(line[..1],line[2..].Trim())) throw Error("Repeated header.");
+                continue;
+            }
+            if(lane==null || score.Sections.Count==0 || !line.EndsWith('|')) throw Error("Expected section, voice and complete bars.");
+            var bars=lane=="Vocal"?score.Sections[^1].Vocal:score.Sections[^1].Instrument;
+            foreach(var part in line[..^1].Split('|'))
+            {
+                var bar=part.Trim();
+                if(Regex.IsMatch(bar,@"^Z\d*$"))
+                {
+                    if(ties[lane]!=null) throw Error("Tie runs into a rest.");
+                    int repeats=1;
+                    if(bar.Length>1 && (!int.TryParse(bar[1..],out repeats) || repeats<=0)) throw Error("Invalid multibar rest.");
+                    if(repeats>12000-barCount) throw Error("Too many bars.");
+                    for(int i=0;i<repeats;i++) bars.Add(new(0,0,0));
+                    barCount+=repeats;continue;
+                }
+                if(++barCount>12000) throw Error("Too many bars.");
+                int ticks=0,attacks=0,suffix=0,lastRest=-1;
+                var accidentals=new Dictionary<string,string>();
+                for(int pos=0;pos<bar.Length;)
+                {
+                    var token=Token.Match(bar,pos);
+                    if(!token.Success) throw Error("Unsupported ABC token at "+bar[pos..Math.Min(pos+14,bar.Length)]);
+                    pos+=token.Length;
+                    if(!token.Groups["length"].Success) continue;
+                    var length=token.Groups["length"].Value;
+                    int duration=1;
+                    if(length.Length>0 && (!int.TryParse(length,out duration) || duration<=0)) throw Error("Invalid duration.");
+                    if(duration>score.Ticks-ticks) throw Error("Bar exceeds its meter.");
+                    ticks+=duration;
+                    if(token.Groups["rest"].Success)
+                    {
+                        if(ties[lane]!=null) throw Error("Tie runs into a rest.");
+                        lastRest=ticks;suffix=0;continue;
+                    }
+                    var written=token.Groups["pitch"].Value;
+                    string note=written.TrimStart('^','_','=');
+                    string? active=ties[lane];
+                    string accidental=written[..(written.Length-note.Length)];
+                    if(accidental.Length>0) accidentals[note]=accidental;
+                    var key=note+":"+accidentals.GetValueOrDefault(note,KeyAccidental(score.Key,note[0]));
+                    if(active!=null)
+                    {
+                        // An unmarked tie crossing a barline carries its accidental to the continuation.
+                        if(!active.StartsWith(note+":",StringComparison.Ordinal) || (accidental.Length>0 && active!=key))
+                            throw Error("Tie changes pitch.");
+                        key=active;
+                    }
+                    else {attacks++;suffix++;}
+                    ties[lane]=token.Groups["tie"].Value=="-"?key:null;
+                }
+                if(ticks!=score.Ticks) throw Error("Incomplete bar or unsupported separator.");
+                bars.Add(new(attacks,lastRest>0?suffix:0,lastRest));
+            }
+        }
+        if(score.Sections.Count==0 || score.Sections.Any(s=>s.Vocal.Count==0 || s.Vocal.Count!=s.Instrument.Count))
+            throw new InvalidDataException("Missing or unequal voice lengths.");
+        if(ties.Values.Any(t=>t!=null)) throw new InvalidDataException("Unfinished tie.");
+        return score;
+    }
+
+    private static string KeyAccidental(string key,char letter)
+    {
+        int fifths="FCGDAEB".IndexOf(key[0])-1+(key.EndsWith('m')?-3:0)
+            +(key.Contains('#')?7:key.Contains('b')?-7:0);
+        var order=fifths>=0?"FCGDAEB":"BEADGCF";
+        return order.IndexOf(char.ToUpperInvariant(letter))<Math.Abs(fifths) ? (fifths>=0?"^":"_") : "=";
+    }
+}
