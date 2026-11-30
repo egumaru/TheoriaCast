@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace TheoriaCast.Music;
 
 public sealed record VocalEvidence(double? audio_seconds=null,int? requested_seconds=null,int? max_tokens=null,
-    JsonNode? singing_check=null,string? track_id=null);
+    JsonNode? singing_check=null,string? track_id=null,JsonNode? timed_audit=null,VocalPlacement[]? layout=null);
 public static class VocalDiagnosis
 {
     internal static int? Mora(string line, IReadOnlyDictionary<string,string> readings) =>
@@ -19,20 +19,20 @@ public static class VocalDiagnosis
         evidence??=new(); options??=VocalDiagnosticOptions.Default;
         job.CheckMaterials();
         var hash=Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new {
-            job,abc,sectionLines,cues,evidence,options.Profile,options.Rules}))).ToLowerInvariant();
+            job,abc,sectionLines,cues,evidence,options.Rules}))).ToLowerInvariant();
         var meta=new {mode=evidence.track_id!=null?"post_generation_take":"pre_generation_draft",
-            track_id=evidence.track_id,score_source=origin,input_sha256=hash,thresholds_profile=options.Profile?.name??"uncalibrated"};
-        var audit=evidence.singing_check is JsonObject check ? new {source="singing_check",passed=check["passed"],issues=check["issues"]}:null;
+            track_id=evidence.track_id,score_source=origin,input_sha256=hash,thresholds_profile="uncalibrated"};
+        var lines=VocalLyrics.Read(job);
+        var audit=VocalWhisper.Read(evidence,lines,cues);
         JsonObject Unavailable(string status,string reason)=>Object(new {schema_version=1,meta,parse_status=status,
             status="unparseable",reason,parse_errors=new[]{reason},unresolved_tokens=Array.Empty<string>(),summary=(object?)null,
-            sections=Array.Empty<object>(),vocal_bleeds=Array.Empty<object>(),audit_findings=audit});
-        if(job.type is not ("generate_vocal" or "regen_reading_fix"))return Unavailable("not_vocal","Not a vocal job.");
+            sections=Array.Empty<object>(),vocal_bleeds=Array.Empty<object>(),audit_findings=audit.Overall});
+        if(job.type is not ("generate_vocal" or "regen_reading_fix" or "retake_section"))return Unavailable("not_vocal","Not a vocal job.");
         if(string.IsNullOrWhiteSpace(abc))return Unavailable("no_score","ABC譜が保存されていません。");
         if(job.seconds<=0)throw new ArgumentException("Target seconds must be positive.");
         VocalAbc score;
         try{score=VocalAbc.Parse(abc);}catch(InvalidDataException e){return Unavailable("unparseable",e.Message);}
         var sections=score.Sections;
-        var lines=VocalLyrics.Read(job);
         var sectionNames=new List<string>();
         var occurrences=new Dictionary<string,int>();
         foreach(var section in sections){
@@ -49,6 +49,15 @@ public static class VocalDiagnosis
             lines.Select(l=>l.section).Distinct().SequenceEqual(sectionNames.Where(n=>!Regex.IsMatch(n,"^(intro|outro|interlude)_") || lines.Any(l=>l.section==n)))){
             sectionLines=sectionNames.Select(n=>lines.Where(l=>l.section==n).Select(l=>l.line_index).ToArray()).ToArray();
             allocation="section_headers";
+        }
+        else if(sections.Any(s=>s.LyricsStart!=null)){
+            var sung=Enumerable.Range(0,sections.Count).Where(i=>sections[i].Name is not ("intro" or "interlude" or "outro") || sections[i].LyricsStart!=null).ToArray();
+            var starts=sung.Select((i,n)=>sections[i].LyricsStart??(n==0?1:0)).Append(lines.Length+1).ToArray();
+            if(sung.Length>0 && starts[0]==1 && starts.Zip(starts.Skip(1)).All(p=>p.Second>p.First)){
+                sectionLines=sections.Select(_=>Array.Empty<int>()).ToArray();
+                for(int n=0;n<sung.Length;n++)sectionLines[sung[n]]=Enumerable.Range(starts[n]-1,starts[n+1]-starts[n]).ToArray();
+                allocation="score_lyric_starts";
+            }
         }
         bool timed=cues?.Length==lines.Length && cues!=null && cues.Select(c=>c?.text?.Trim()).SequenceEqual(lines.Select(l=>l.original)) &&
             cues.All(c=>c!=null && double.IsFinite(c.start) && double.IsFinite(c.end) && c.start>=0 && c.end>c.start) &&
@@ -73,28 +82,34 @@ public static class VocalDiagnosis
         var flags=VocalScoreAdvice.Flags(lines,options.Rules);
         for(int i=0;i<sections.Count;i++){
             var bars=capacities[i];int start=totalBars+1;
-            var ids=sectionLines?[i];
+            double Boundary(int j)=>((totalBars+j)-(pickups.TryGetValue((i,j),out var p)?1-p.PickupTick/(double)score.Ticks:0))*score.BarSeconds;
+            double from=Boundary(0),until=Boundary(bars.Length)-(pickups.TryGetValue((i+1,0),out var tail)?(1-tail.PickupTick/(double)score.Ticks)*score.BarSeconds:0);
+            var ids=sectionLines?[i]??audit.AlignedLines(from,until);
             var selected=ids?.Select(n=>lines[n]).ToArray()??[];
             int? mora=ids==null?null:Sum(selected);
             double? density=Density(mora,bars.Sum());
-            string status=ids==null?"unaligned":selected.Any(l=>l.mora_count==null)?"unparseable":options.Classify(density);
+            string status=ids==null?"unaligned":selected.Any(l=>l.mora_count==null)?"unparseable":"uncalibrated";
             var phrases=new List<object>();
-            double Boundary(int j)=>((totalBars+j)-(pickups.TryGetValue((i,j),out var p)?1-p.PickupTick/(double)score.Ticks:0))*score.BarSeconds;
             for(int j=0;j<bars.Length;j+=4){
                 var b=bars.Skip(j).Take(4).ToArray();
                 pickups.TryGetValue((i,j),out var pickup);
                 var end=j+b.Length;
                 double finish=Boundary(end);
                 if(end==bars.Length && pickups.TryGetValue((i+1,0),out var next))finish-=(1-next.PickupTick/(double)score.Ticks)*score.BarSeconds;
-                var matched=bars.Length<=4?selected:timed?selected.Where(l=>cues![l.line_index].start>=Boundary(j) && cues[l.line_index].start<finish).ToArray():[];
+                var verified=audit.AlignedLines(Boundary(j),finish);
+                var matched=verified!=null && (ids==null || verified.All(ids.Contains))?verified.Select(n=>lines[n]).ToArray():
+                    bars.Length<=4?selected:timed?selected.Where(l=>cues![l.line_index].start>=Boundary(j) && cues[l.line_index].end<=finish).ToArray():[];
                 phrases.Add(new{index=j/4+1,start_bar=start+j,end_bar=start+end-1,
                     pickup=pickup==null?null:new{bar=start+j-1,attacks=pickup.Pickup},bar_attacks=b,
-                    subphrase_attacks=b.Chunk(2).Select(pair=>pair.Sum()),total_capacity=b.Sum(),lines=matched});
+                    subphrase_attacks=b.Chunk(2).Select(pair=>pair.Sum()),total_capacity=b.Sum(),lines=matched,
+                    audit_findings=audit.Section(Boundary(j),finish,matched.Select(l=>l.line_index).ToArray())});
             }
-            reports.Add(new{section=sectionNames[i],alignment=ids==null?"unaligned":"matched",start_bar=start,end_bar=totalBars+bars.Length,
+            reports.Add(new{section=sectionNames[i],alignment=ids==null?"unaligned":sectionLines==null?"timed_audit":"matched",start_bar=start,end_bar=totalBars+bars.Length,
+                start_seconds=totalBars*score.BarSeconds,end_seconds=(totalBars+bars.Length)*score.BarSeconds,
                 bars=bars.Length,phrases,note_attacks=bars.Chunk(4).Select(b=>b.Sum()),lines=selected,line_indices=ids,
                 assigned_mora_count=mora,mora_count=mora,total_note_capacity=bars.Sum(),total_capacity=bars.Sum(),
-                density_ratio=density,status,explanatory_flags=flags.Where(f=>ids?.Contains(f.line_index)==true)});
+                density_ratio=density,status,explanatory_flags=flags.Where(f=>ids?.Contains(f.line_index)==true),
+                audit_findings=audit.Section(from,until,ids)});
             totalBars+=bars.Length;
         }
         int? overall=lines.Length==0?null:Sum(lines);
@@ -103,16 +118,19 @@ public static class VocalDiagnosis
         int targetBars=(int)Math.Round(job.seconds/score.BarSeconds,MidpointRounding.AwayFromZero);
         int? requested=evidence.requested_seconds;
         if(requested==null && effectiveStyle!=null && Regex.Match(effectiveStyle,@"(?i)Japanese vocals,\s*approximately (\d+) seconds,\s*clean ending") is {Success:true} m &&
-            int.TryParse(m.Groups[1].Value,out int n))requested=n;
-        return Object(new{schema_version=1,meta,parse_status="ok",parse_errors=Array.Empty<string>(),status=overall==null?"unparseable":options.Classify(ratio),
+            int.TryParse(m.Groups[1].Value,out int modelSeconds))requested=modelSeconds;
+        var report=Object(new{schema_version=1,meta,parse_status="ok",parse_errors=Array.Empty<string>(),status="uncalibrated",
             unresolved_tokens=lines.SelectMany(l=>l.unresolved_tokens).Distinct(),unknown_reading_lines=lines.Where(l=>l.mora_count==null).Select(l=>l.line_index),
-            allocation,lyrics=lines,sections=reports,vocal_bleeds=bleeds,explanatory_flags=flags,audit_findings=audit,suggested_changes=changes,
+            allocation,lyrics=lines,sections=reports,vocal_bleeds=bleeds,explanatory_flags=flags,audit_findings=audit.Overall,suggested_changes=changes,
             summary=new{target_seconds=job.seconds,score_seconds=seconds,actual_audio_seconds=evidence.audio_seconds,
                 worker_requested_model_seconds=requested,semantic_max_tokens=evidence.max_tokens,score_meter=score.Meter,
                 score_bpm=score.QuarterBpm,target_bpm=job.bpm,score_key=score.Key,target_key=targetKey,total_bars=totalBars,
                 target_bars=targetBars,target_bars_basis="score_bpm",excess_bars=totalBars-targetBars,
                 overall_mora_count=overall,overall_note_capacity=allAttacks,overall_density_ratio=ratio,vocal_bleed_count=bleeds.Count,
                 total_capacity=allAttacks,mora_count=overall,density_ratio=ratio,conflicts,contradictions=conflicts}});
+        VocalBlocks.Attach(report,score.BarSeconds,evidence.audio_seconds);
+        if(evidence.layout is {} layout && evidence.track_id!=null)VocalBlocks.Restore(report,layout,audit);
+        return report;
     }
 }
 

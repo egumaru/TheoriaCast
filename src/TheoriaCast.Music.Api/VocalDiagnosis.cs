@@ -27,6 +27,7 @@ public sealed partial class MusicStore
                 string score=Path.Combine(dir,"score.abc"),generation=Path.Combine(dir,"generation.json");
                 if(File.Exists(score))material=File.ReadAllText(score);
                 var provenance=track.provenance;
+                if(job?.spec.type=="retake_section")stored=provenance["generation"]?.Deserialize<JobSpec>()??stored;
                 var args=File.Exists(generation)?JsonNode.Parse(File.ReadAllText(generation))?["take"]?["arguments"]:null;
                 workerStyle=(string?)args?["style"]??(string?)provenance["prompt"];
                 var applied=provenance["readings"]?.Deserialize<Dictionary<string,string>>();
@@ -36,8 +37,16 @@ public sealed partial class MusicStore
                     stored=stored with{readings=readings};
                 }
                 cues=provenance["cues"]?.Deserialize<Cue[]>();
+                JsonNode? timed=input.singing_audit;
+                foreach(string name in new[]{"歌唱監査.json","singing_audit.json"}){
+                    var info=new FileInfo(Path.Combine(dir,name));
+                    if(timed==null && info.Exists && info.Length<=4*1024*1024){
+                        try{timed=JsonNode.Parse(File.ReadAllBytes(info.FullName));}catch(JsonException){ /* fall back to provenance */ }
+                    }
+                }
                 evidence=new((double?)provenance["actual_seconds"],(int?)provenance["params"]?["requested_model_seconds"],
-                    (int?)(args?["semantic_sampling"]?["max_tokens"]??provenance["params"]?["semantic_sampling"]?["max_tokens"]),provenance["singing_check"],id);
+                    (int?)(args?["semantic_sampling"]?["max_tokens"]??provenance["params"]?["semantic_sampling"]?["max_tokens"]),provenance["singing_check"],id,timed,
+                    provenance["vocal_layout"]?.Deserialize<VocalPlacement[]>());
             }
         }
         var spec=input.job??stored??new JobSpec("generate_vocal");
@@ -48,6 +57,7 @@ public sealed partial class MusicStore
         }
         var supplied=input.score_abc??input.draft?.score_abc??input.job?.score_abc;
         string? abc=supplied??material??stored?.score_abc;
+        if(spec.lyrics!=stored?.lyrics || abc!=(material??stored?.score_abc) || input.section_lines!=null)evidence=evidence with{layout=null};
         string source=supplied!=null?"provided":material!=null?"materials/score.abc":stored?.score_abc!=null?"job.spec.score_abc":"none";
         return VocalDiagnosis.Analyze(spec,abc,source,workerStyle,input.section_lines,input.whisper??cues??spec.cues,
             evidence:evidence,options:VocalDiagnosticOptions.Load(Root));

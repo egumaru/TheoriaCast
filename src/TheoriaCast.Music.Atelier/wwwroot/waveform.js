@@ -72,6 +72,7 @@
       ctx.fillRect(left,top,2,h-top-22); ctx.fillRect(clamp(left-3,0,w-8),top,8,9);
     }
     const cursor = x(audio.currentTime);
+    window.vocalLane?.draw(ctx,x,h);
     if (cursor>=0 && cursor<=w) {
       ctx.fillStyle = "#fff"; ctx.fillRect(clamp(cursor,0,w-1),top-4,1,h-top-18);
       ctx.beginPath(); ctx.moveTo(cursor-4,top-5); ctx.lineTo(cursor+4,top-5); ctx.lineTo(cursor,top+1); ctx.fill();
@@ -89,6 +90,7 @@
     markEnd.disabled = !overview || Math.min(length(),milli(t))<=a;
   }
   function update() {
+    window.vocalLane?.controls();
     const [a,b] = bounds();
     end.setCustomValidity(overview && b<=a ? window.musicText("終了は開始より後に指定してください。") : "");
     const good = valid([a,b]);
@@ -141,7 +143,7 @@
     if (b-a<minimum) {
       a=clamp((a+b-minimum)/2,0,length()-minimum); b=a+minimum;
     }
-    cancelDetail(); view={start:a,end:b}; update();
+    cancelDetail(); view={start:a,end:b}; window.vocalLane?.setView(view);update();
     if (!zoomed()) return;
     detailRequest=new AbortController();
     const signal=detailRequest.signal;
@@ -185,7 +187,7 @@
   };
   canvas.onpointerup = e => {
     if (!drag || !e.isPrimary) return;
-    if (drag.changed) commit(); else seek(position(e,false));
+    if (drag.changed) commit(); else if(!(e.offsetY>=canvas.clientHeight-33 && e.offsetY<=canvas.clientHeight-21 && window.vocalLane?.pick(position(e,false))))seek(position(e,false));
     drag=null;
   };
   canvas.onpointercancel = canvas.onlostpointercapture = () => {
@@ -246,6 +248,7 @@
     if ($("#edit").hidden || !["trim","replace"].includes($("#editMode").value)) {stop(); return;}
     if (id===source.value) {update(); return;}
     id=source.value; overviewRequest?.abort(); cancelDetail();
+    void window.vocalLane?.load(id,select,draw);
     overviewRequest=new AbortController();
     const signal=overviewRequest.signal;
     stop(); overview=null; view={start:0,end:0}; drag=null; history=[];

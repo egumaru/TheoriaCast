@@ -37,7 +37,8 @@ public record JobSpec(string type, string theme = "", string lyrics = "", string
     Cue[]? cues = null, string? work = null, bool shorts = false, int? bpm = null, int? seed = null,
     string instruments = "", string creator = "human", TimingPoint[]? timing = null, bool assign_only = false,
     string? preferred_node = null, string? replacement = null, double replacement_start = 0,
-    string? prompt_md = null, string? score_abc = null, FrozenTake? replay = null)
+    string? prompt_md = null, string? score_abc = null, FrozenTake? replay = null,
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] VocalRenderPlan? vocal_retake=null)
 {
     public void CheckMaterials()
     {
@@ -55,7 +56,9 @@ public record JobSpec(string type, string theme = "", string lyrics = "", string
             if (type is not ("generate_bgm" or "generate_vocal") || seed==null)
                 throw new ArgumentException("再現には曲の種類と確定したシードが必要です。");
         }
-        if (type is not ("generate_bgm" or "generate_vocal" or "regen_reading_fix" or "mix" or "edit"))
+        if ((type=="retake_section")!=(vocal_retake!=null) || type=="retake_section" && (source==null || replay!=null || string.IsNullOrWhiteSpace(score_abc)))
+            throw new ArgumentException("歌詞ブロックの元テイクと譜面を確認してください。");
+        if (type is not ("generate_bgm" or "generate_vocal" or "regen_reading_fix" or "mix" or "edit" or "retake_section"))
             throw new ArgumentException("曲の種類を選んでください。");
         if (priority is not ("interactive" or "batch") || seconds is < 5 or > 600)
             throw new ArgumentException("長さは5〜600秒で指定してください。");

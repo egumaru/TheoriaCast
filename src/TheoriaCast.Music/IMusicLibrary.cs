@@ -3,6 +3,8 @@ namespace TheoriaCast.Music;
 public interface IMusicLibrary
 {
     object DiagnoseVocalTake(VocalDiagnosisRequest input);
+    object MeasureVocalBlocks(VocalBlockRequest input);
+    Job RetakeVocalBlocks(string track,VocalBlockRequest input);
     object MixProjects(MixProjectCommand input);
     object MixVersion();
     Task<StagedChunk> StageAudio(AudioChunk chunk,CancellationToken ct);

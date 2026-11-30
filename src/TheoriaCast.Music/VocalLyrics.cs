@@ -61,14 +61,14 @@ internal static class VocalLyrics
             var cleaned=Regex.Replace(raw,Brackets,"").Trim();
             if(cleaned.Length>0 && !Regex.IsMatch(cleaned,Direction,RegexOptions.IgnoreCase))lines.Add((cleaned,section));
         }
-        var source=string.Join("\n",lines.Select(l=>l.Text));
+        var source=string.Join("\n",lines.Select(l=>l.Text)).Normalize(NormalizationForm.FormKC);
         var rules=new Dictionary<string,string>(WorkerWords);
         if(Regex.IsMatch(job.theme+" "+source,"金融|株価|投資|取引|相場|為替"))rules["市場"]="しじょう";
         foreach(Match m in Regex.Matches(source,@"(?<![〇零一二三四五六七八九])([一二][〇零一二三四五六七八九]{3})(?=年)|(?<!\d)([12]\d{3})(?=年)"))
             rules[m.Value+"年"]=Year(m.Value);
-        foreach(var (word,reading) in job.readings??[])rules[word]=reading;
+        foreach(var (word,reading) in job.readings??[])rules[word.Normalize(NormalizationForm.FormKC)]=reading;
         return lines.Select((line,i)=>{
-            string reading=ReplaceOnce(ReplaceOnce(line.Text,rules),Lexicon).Normalize(NormalizationForm.FormKC);
+            string reading=ReplaceOnce(ReplaceOnce(line.Text.Normalize(NormalizationForm.FormKC),rules),Lexicon).Normalize(NormalizationForm.FormKC);
             reading=string.Concat(reading.Select(c=>c is >= 'ァ' and <= 'ヶ'?(char)(c-96):c));
             int count=0,longVowels=0;
             var unknown=new List<string>();

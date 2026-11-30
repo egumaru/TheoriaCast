@@ -7,6 +7,7 @@
   const preview = document.querySelector("#studioPreview");
   const fields = {kind:window.musicText("曲の種類"), theme:window.musicText("テーマ"), lyrics:window.musicText("歌いたい言葉"), style:window.musicText("雰囲気"),
     instruments:window.musicText("楽器・演奏の希望"), seconds:window.musicText("長さ（秒）"), bpm:window.musicText("曲の速さ"), shorts:window.musicText("3分以内に収める"), alternate:window.musicText("もう一台で作る"),prompt_md:window.musicText("曲の指示書")};
+  Object.assign(fields,{score_abc:window.musicText("楽譜（ABC 形式）"),readings:window.musicText("読み置換")});
   const storageKey = "theoria.atelier." + (window.atelierServerId || location.origin);
   let current = null;
   let requestId = null;
@@ -14,6 +15,7 @@
 
   function draft() {
     return Object.fromEntries(Object.keys(fields).map(key => {
+      if(key==="readings")return [key,window.compositionSpec?.().readings??{}];
       const input = form.elements.namedItem(key);
       if (input.type === "checkbox") return [key, input.checked];
       if (input.type === "number") return [key, input.value === "" ? null : Number(input.value)];
@@ -21,6 +23,9 @@
     }));
   }
   function setField(key, value) {
+    if(key==="readings"){
+      form.elements.reading_rules.value=Object.entries(value??{}).map(([word,kana])=>word+" → "+kana).join("\n");return;
+    }
     const input = form.elements.namedItem(key);
     if (input.type === "checkbox") input.checked = value;
     else {
@@ -33,6 +38,7 @@
     sessionStorage.setItem(storageKey, JSON.stringify({id:requestId, draft:draft(), question:question.elements.question.value}));
   }
   function describe(key, value) {
+    if(key==="readings")return Object.entries(value??{}).map(([word,kana])=>word+" → "+kana).join("\n");
     if (key === "kind") return value === "generate_vocal" ? window.musicText("歌のある曲") : window.musicText("楽器だけ");
     if (typeof value === "boolean") return value ? window.musicText("使う") : window.musicText("使わない");
     if (key === "style") return [...form.elements.style.options].find(o => o.value === value)?.text || value;
@@ -59,12 +65,12 @@
       const label = el("label", window.musicText("Codex に渡す依頼文"));
       const copy = el("textarea");
       copy.readOnly = true;
-      copy.value = task;
+      copy.value = record.diagnosis?task+"\nretune_vocal_recipe (consultation_id="+record.id+")":task;
       label.append(copy);
       preview.append(label);
       control(window.musicText("依頼文をコピー"), async () => {
         copy.select();
-        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(task);
+        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(copy.value);
         else if (!document.execCommand("copy")) { status.textContent = window.musicText("選択した依頼文をコピーしてください。"); return; }
         status.textContent = window.musicText("依頼文をコピーしました。Codex の会話に貼り付けてください。");
       });
@@ -79,9 +85,19 @@
           el("p", window.musicText("提案　") + describe(key, value)));
         preview.append(row);
       }
+      if(record.diagnosis && changes.length){
+        const measured=el("details"),content=el("div");
+        measured.append(el("summary",window.musicText("提案後の音数・モーラ密度")),content);
+        preview.append(measured);
+        const revised={...record.draft,...Object.fromEntries(changes)};
+        api("/composition/diagnose","POST",{draft:revised}).then(report=>{
+          if(current?.id===record.id && measured.isConnected)window.renderVocalDiagnosis?.(content,report);
+        }).catch(e=>{content.textContent=e.message;});
+      }
       control(changes.length ? window.musicText("この提案を下書きに使う") : window.musicText("確認した"), async () => {
         const values = draft();
-        const conflicts = changes.filter(([k,v]) => values[k] !== record.draft[k] && values[k] !== v);
+        const same=(key,a,b)=>key==="readings"?JSON.stringify(Object.entries(a??{}).sort())===JSON.stringify(Object.entries(b??{}).sort()):a===b;
+        const conflicts = changes.filter(([k,v]) => !same(k,values[k],record.draft[k]) && !same(k,values[k],v));
         if (conflicts.length) {
           status.textContent = conflicts.map(([k]) => fields[k]).join(window.musicText("、")) + window.musicText("は相談の後で編集されました。今の下書きで改めて相談できます。");
           return;
@@ -91,6 +107,7 @@
           const result = await decide("applied");
           for (const [k,v] of changes) setField(k,v);
           kindChanged();
+          form.dispatchEvent(new Event("input",{bubbles:true}));
           remember();
           show(result);
         } finally { form.inert = question.inert = false; }
@@ -109,16 +126,21 @@
       if (requestId === id && current?.status !== record.status) show(record);
     } catch (e) { if (requestId === id) status.textContent = e.message; }
   }
-  question.onsubmit = async e => {
-    e.preventDefault();
+  async function ask(diagnose=false,track=null) {
     if (waiting) return;
     question.inert = waiting = true;
     try {
-      const result = await api("/studio/requests", "POST", {question:question.elements.question.value, draft:draft(), replaces:requestId});
+      const result = await api("/studio/requests", "POST", {question:question.elements.question.value, draft:draft(), replaces:requestId,diagnose_vocals:diagnose,track_id:track});
       requestId = result.id;
       remember();
       show(result);
     } catch (e) { status.textContent = e.message; } finally { question.inert = waiting = false; }
+  }
+  question.onsubmit=e=>{e.preventDefault();return ask();};
+  window.askVocalRetune=track=>{
+    help.open=true;
+    question.elements.question.value=window.musicText("診断の音数予算と歌唱監査を参照し、歌詞と読みの変更案を返してください。");
+    return ask(true,track);
   };
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey));
@@ -130,7 +152,7 @@
       kindChanged();
     }
   } catch { sessionStorage.removeItem(storageKey); }
-  form.addEventListener("input", remember);
+  form.addEventListener("input", ()=>{try{remember();}catch{/* Allow incomplete reading input while typing. */}});
   question.addEventListener("input", remember);
   poll();
   window.setInterval(poll, 1500);

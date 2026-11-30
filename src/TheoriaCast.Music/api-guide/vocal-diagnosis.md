@@ -1,5 +1,7 @@
 # 歌の譜面診断
 
+Atelierで波形上の歌詞を編集し、選んだ区間を歌い直す手順は[波形で歌詞を直して歌い直す](vocal-retakes.md)にあります。
+
 曲棚のテイクは `GET /tracks/{id}/diagnosis`、生成前の下書きは `POST /composition/diagnose` で確認できます。MCP の `diagnose_vocal_take` は同じリクエストを `input` に受け取ります。既存の HTTP パス `/composition/diagnose-vocal-take` と入力名 `id`、`job` も利用できます。
 
 ```json

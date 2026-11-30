@@ -4,28 +4,19 @@ using System.Text.RegularExpressions;
 namespace TheoriaCast.Music;
 
 public sealed record VocalRule(string pattern,string match_mode,string label);
-public sealed record VocalThresholds(string name,double sparse_below,double warn_above,double critical_above,int? subphrase_tolerance=null);
 public sealed class VocalDiagnosticOptions
 {
-    public const string RulesFile="vocal-explanatory-rules.json", ProfileFile="vocal-density-thresholds.json";
+    public const string RulesFile="vocal-explanatory-rules.json";
     public static VocalDiagnosticOptions Default {get;}=Load(null);
     public required VocalRule[] Rules {get;init;}
-    public VocalThresholds? Profile {get;init;}
     public static VocalDiagnosticOptions Load(string? root){
         string? path=root==null?null:Path.Combine(root,RulesFile);
         using var input=File.Exists(path)?File.OpenRead(path):typeof(VocalDiagnosticOptions).Assembly.GetManifestResourceStream("TheoriaCast.Music."+RulesFile)!;
         var rules=JsonSerializer.Deserialize<VocalRule[]>(input)??throw new InvalidDataException(RulesFile);
         if(rules.Length>256 || rules.Any(r=>r==null || string.IsNullOrWhiteSpace(r.pattern) || r.pattern.Length>512 ||
             string.IsNullOrWhiteSpace(r.label) || r.match_mode is not ("regex" or "line_start" or "substring")))throw new InvalidDataException(RulesFile);
-        var profile=root==null?null:Path.Combine(root,ProfileFile);
-        var thresholds=File.Exists(profile)?JsonSerializer.Deserialize<VocalThresholds>(File.ReadAllText(profile)):null;
-        if(thresholds is {} t && (string.IsNullOrWhiteSpace(t.name) || !(t.sparse_below>=0 && t.sparse_below<t.warn_above && t.warn_above<t.critical_above) || t.subphrase_tolerance<0))
-            throw new InvalidDataException(ProfileFile);
-        return new(){Rules=rules,Profile=thresholds};
+        return new(){Rules=rules};
     }
-    internal string Classify(double? ratio)=>Profile==null || ratio==null?"uncalibrated":
-        ratio>Profile.critical_above?"overcrowded_critical":ratio>Profile.warn_above?"overcrowded_warn":
-        ratio<Profile.sparse_below?"sparse_warn":"ok";
 }
 internal static class VocalScoreAdvice
 {
@@ -47,7 +38,7 @@ internal static class VocalScoreAdvice
     }
     internal static List<object> Bleeds(VocalAbc score,string abc){
         var reports=new List<object>();
-        var markers=Regex.Matches(abc,@"(?m)^[ \t]*%[^\n]*");
+        var markers=Regex.Matches(abc,@"(?m)^[ \t]*%(?![ \t]*lyrics-start:)[^\n]*");
         int startBar=1;
         for(int i=0;i<score.Sections.Count;i++){
             var section=score.Sections[i];var last=section.Vocal[^1];int first=startBar;
@@ -63,15 +54,15 @@ internal static class VocalScoreAdvice
             }
             var start=markers[i].Index;int end=i+1<markers.Count?markers[i+1].Index:abc.Length;
             string before=abc[start..end];
-            string after=markers[i].Value.TrimEnd()+"\nV: Vocal\n"+string.Join("|",vocal)+"|\nV: Ins\n"+string.Join("|",ins)+"|\n";
+            string after=markers[i].Value.TrimEnd()+"\n"+(section.LyricsStart is {} line?"% lyrics-start: "+line+"\n":"")+"V: Vocal\n"+string.Join("|",vocal)+"|\nV: Ins\n"+string.Join("|",ins)+"|\n";
             object? swap=null;
             try{
                 var changed=VocalAbc.Parse(abc[..start]+after+abc[end..]);
                 if(changed.Sections[i].Vocal.Sum(b=>b.Attacks)==last.Pickup && changed.Sections[i].Instrument.Sum(b=>b.Attacks)==attacks)
                     swap=new{before,after};
             }catch(InvalidDataException){ /* Crossing ties may make the transfer unsound. Keep the finding. */ }
-            reports.Add(new{section=section.Name,start_bar=first,end_bar=startBar-1,vocal_attacks=attacks,
-                pickup=last.Pickup==0?null:new{bar=startBar-1,attacks=last.Pickup},start_offset=start,end_offset=end,swap});
+            reports.Add(new{section=section.Name,start_bar=first,end_bar=startBar-1,vocal_attacks=attacks,ins_attacks=0,
+                preserved_pickup=last.Pickup==0?null:new{bar=startBar-1,attacks=last.Pickup,abc=vocal[^1]},start_offset=start,end_offset=end,swap});
         }
         return reports;
     }

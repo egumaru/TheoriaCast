@@ -5,12 +5,12 @@ namespace TheoriaCast.Music.Api;
 
 public sealed partial class MusicStore
 {
-    private const string ConsultationSelect = "SELECT id,status,question,draft,reply,changes,created FROM consultations";
+    private const string ConsultationSelect = "SELECT id,status,question,draft,reply,changes,created,diagnosis FROM consultations";
 
     private static Consultation ReadConsultation(SqliteDataReader r) => new(
         r.GetString(0), r.GetString(1), r.GetString(2), JsonSerializer.Deserialize<DraftFields>(r.GetString(3))!,
         r.IsDBNull(4) ? null : r.GetString(4), r.IsDBNull(5) ? null : JsonSerializer.Deserialize<DraftFields>(r.GetString(5)),
-        r.GetString(6));
+        r.GetString(6),r.IsDBNull(7)?null:System.Text.Json.Nodes.JsonNode.Parse(r.GetString(7))?.AsObject());
 
     public List<Consultation> OpenConsultations()
     {
@@ -30,13 +30,14 @@ public sealed partial class MusicStore
         if (string.IsNullOrWhiteSpace(request.question) || request.question.Length > 3000 || request.draft is null)
             throw new ArgumentException("相談したいことを3000文字以内で入力してください。");
         request.draft.Validate();
+        var diagnosis=request.diagnose_vocals?Diagnose(new(track_id:request.track_id,draft:request.draft)):null;
         using var db = Open();
         using var tx = db.BeginTransaction();
         if (request.replaces != null)
             Run(db, "UPDATE consultations SET status='closed' WHERE id=$p0 AND status IN ('waiting','suggested')", request.replaces);
         var id = Id();
-        Run(db, "INSERT INTO consultations(id,status,question,draft,created) VALUES($p0,'waiting',$p1,$p2,$p3)",
-            id, request.question.Trim(), JsonSerializer.Serialize(request.draft), DateTimeOffset.UtcNow.ToString("O"));
+        Run(db, "INSERT INTO consultations(id,status,question,draft,created,diagnosis) VALUES($p0,'waiting',$p1,$p2,$p3,$p4)",
+            id, request.question.Trim(), JsonSerializer.Serialize(request.draft), DateTimeOffset.UtcNow.ToString("O"),diagnosis?.ToJsonString());
         tx.Commit();
         return ConsultationById(id);
     }

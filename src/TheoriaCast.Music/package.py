@@ -97,7 +97,7 @@ def include_materials(app_dir, project):
         # These are TheoriaCast integration scripts; users provide the actual engines.
         (app_dir / "worker").mkdir(exist_ok=True)
         for name in ("configure.py", "legacy-idle.ps1", "receipt.py", "reference_generators.py",
-                     "render.py", "screening.py", "singing.py"):
+                     "render.py", "screening.py", "singing.py", "vocal_block_retake.py", "separate_stems.py"):
             shutil.copyfile(MUSIC / "worker" / name, app_dir / "worker" / name)
 
 

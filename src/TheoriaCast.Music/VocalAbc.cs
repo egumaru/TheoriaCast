@@ -6,7 +6,8 @@ namespace TheoriaCast.Music;
 internal sealed class VocalAbc
 {
     internal sealed record Bar(int Attacks, int Pickup, int PickupTick, string Text, int PickupOffset);
-    internal sealed record Section(string Name, List<Bar> Vocal, List<Bar> Instrument);
+    internal sealed record Section(string Name, List<Bar> Vocal, List<Bar> Instrument)
+    { internal int? LyricsStart {get;set;} }
     private static readonly Regex Token = new("""\G(?:\s+|"[A-G][#b]?[A-Za-z0-9+#b/()\-]*"|(?<rest>z)(?<length>\d*)|(?<pitch>[=^_]?[A-Ga-g][,']*)(?<length>\d*)(?<tie>-?))""");
     private static readonly Regex Voice = new("""^V:\s*(Vocal|Ins)(?:\s+clef=treble\s+name="[^"]*"\s+snm="[^"]*")?$""");
     private static readonly HashSet<string> SectionNames = ["intro","verse","pre-chorus","chorus","bridge","interlude","outro"];
@@ -15,6 +16,7 @@ internal sealed class VocalAbc
     internal int Ticks { get; private set; }
     internal string Key { get; private set; } = "";
     internal string Meter { get; private set; } = "";
+    internal string HeaderText {get;private set;}="";
     internal int Unit { get; private set; }
     internal double QuarterBpm { get; private set; }
     internal double BarSeconds => Ticks * 240d / Unit / QuarterBpm;
@@ -36,6 +38,11 @@ internal sealed class VocalAbc
             if (line.StartsWith('%'))
             {
                 var name=line[1..].Trim();
+                var lyricStart=Regex.Match(name,@"^lyrics-start:\s*([1-9]\d*)$");
+                if(lyricStart.Success && score.Sections.LastOrDefault() is {} current &&
+                    current.Vocal.Count==0 && current.LyricsStart==null && int.TryParse(lyricStart.Groups[1].Value,out var index)){
+                    current.LyricsStart=index;continue;
+                }
                 if (!SectionNames.Contains(name)) throw Error("Unsupported section or directive: "+name);
                 if (score.Sections.Count==0)
                 {
@@ -54,6 +61,7 @@ internal sealed class VocalAbc
                     score.QuarterBpm=bpm*4d*int.Parse(tempo.Groups[1].Value)/int.Parse(tempo.Groups[2].Value);
                     if(score.QuarterBpm<=0) throw Error("Invalid tempo unit.");
                     score.Key=headers.GetValueOrDefault("K")??"";
+                    score.HeaderText=string.Join("\n",headers.Select(kv=>kv.Key+":"+kv.Value))+"\n";
                     if (!Regex.IsMatch(score.Key,@"^[A-G][#b]?m?$")) throw Error("Unsupported or missing key.");
                 }
                 score.Sections.Add(new(name,[],[]));lane=null;continue;

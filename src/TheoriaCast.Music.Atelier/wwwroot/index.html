@@ -20,6 +20,7 @@
 <button type="button" data-save="composition.json">作曲条件を保存</button><button type="button" data-save="composition.zip">作曲セットを保存</button></div>
 <div id="replayBox" hidden><p>元テイクの確定引数で再生成し、完成音声を照合します。</p><button type="button" id="replayTake">元テイクを再現</button></div></details>
 <p id="materialsStatus" role="status"></p>
+<section id="vocalDiagnosis" hidden><button type="button" id="checkVocalScore">歌詞と譜面を診断</button><div id="vocalResult" aria-live="polite"></div></section>
 <label id="alternate" hidden><input type="checkbox" name="alternate"> いつもの歌用機器の代わりに、もう一台で作る</label><p>予約した曲は、家の機器が空いたときに作ります。</p><button class="primary">作曲を予約</button></form>
 <details id="studioHelp"><summary>Codex と一緒に考える</summary>
 <form id="questionForm"><label>相談したいこと<textarea name="question" rows="2" maxlength="3000" required placeholder="この歌詞の最後に、家族で口ずさめる一行を足したい"></textarea></label><button>今の下書きで相談する</button></form>
@@ -36,6 +37,7 @@
 <button type="button" id="waveZoom" disabled>選択範囲を拡大</button><button type="button" id="waveFit" disabled>全体表示</button></div></div>
 <label id="wavePanBox" hidden>表示位置<input id="wavePan" type="range" min="0" max="0" step="any" value="0"></label></div>
 <p id="waveHint">タップで再生位置を移動、ドラッグで範囲を選択。左右キーでも位置を動かせます。</p>
+<section id="vocalLane" hidden><h4>歌詞ブロック</h4><div id="lyricStrip"></div><div id="vocalTargets" class="actions"></div><div id="blockEditor"></div><details hidden><summary>区間未割当の歌詞</summary><pre id="unplacedLyrics"></pre></details><button type="button" id="retakeBlocks" disabled>選んだブロックを再歌唱</button><p id="vocalLaneStatus" role="status"></p><details><summary>音数・密度と歌唱監査</summary><div id="waveDiagnosis"></div></details></section>
 <div class="wave-transport"><button type="button" id="wavePlay" disabled>ここから再生</button>
 <button type="button" id="waveListen" disabled>選んだ範囲を聴く</button>
 <label><input type="checkbox" id="waveLoop"> 範囲を繰り返す</label>

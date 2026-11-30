@@ -12,6 +12,8 @@ internal sealed class MusicEndpoints(MusicStore store, ILogger<MusicEndpoints> l
         new("POST","/composition/diagnose-vocal-take","diagnoseVocalTake",Client,Json),
         new("POST","/composition/diagnose","diagnoseDraft",Client,Json),
         new("GET","/tracks/{id}/diagnosis","trackDiagnosis",Client),
+        new("POST","/composition/diagnose-blocks","blockDiagnosis",Client,Json),
+        new("POST","/tracks/{id}/section-retake","sectionRetake",Client,Json),
         new("GET","/version","version",Client),
         new("POST","/creator/mix-projects","mixProjects",Client,Json),
         new("GET","/creator/jobs/{id}","exportJob",Client),
@@ -52,6 +54,8 @@ internal sealed class MusicEndpoints(MusicStore store, ILogger<MusicEndpoints> l
             {
                 case "version": return Result(MusicRelease.Of(typeof(MusicStore).Assembly));
                 case "trackDiagnosis": return Result(store.DiagnoseVocalTake(new(track_id:id)));
+                case "blockDiagnosis": return Result(store.MeasureVocalBlocks(await Body<VocalBlockRequest>()));
+                case "sectionRetake": return Accepted(store.RetakeVocalBlocks(id,await Body<VocalBlockRequest>()));
                 case "diagnoseDraft":
                 case "diagnoseVocalTake": return Result(store.DiagnoseVocalTake(await Body<VocalDiagnosisRequest>()));
                 case "mixProjects": return Result(store.MixProjects(await Body<MixProjectCommand>()));
@@ -69,6 +73,10 @@ internal sealed class MusicEndpoints(MusicStore store, ILogger<MusicEndpoints> l
                 case "trackSet": return new(200,Body:CompositionFiles.TrackSet(store.GetTrack(id),store.GetJob(id)),ContentType:"application/zip");
                 case "material":
                     var file=request.RouteValues["name"];
+                    if(file=="retake-audition.wav"){
+                        var audition=Path.Combine(Path.GetDirectoryName(store.GetTrack(id).file_path)!,file);
+                        return File.Exists(audition)?new(200,Body:File.OpenRead(audition),ContentType:"audio/wav",EnableRanges:true):new(404);
+                    }
                     if (!CompositionFiles.Materials.Contains(file)) return new(404);
                     var material=Path.Combine(Path.GetDirectoryName(store.GetTrack(id).file_path)!,file);
                     return File.Exists(material)?new(200,Body:File.OpenRead(material),ContentType:file=="generation.json"?Json:"text/plain; charset=utf-8"):new(404);

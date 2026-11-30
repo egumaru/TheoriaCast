@@ -1,4 +1,16 @@
 .connecting nav, .connecting main { display: none; }
+#vocalLane {min-width:0;margin:0;padding:0;border:0;background:transparent}
+#vocalLane h4 {margin:.1rem 0 .35rem}
+#vocalLaneStatus:empty {display:none}
+#lyricStrip {position:relative;height:3rem;overflow:hidden;background:#e0e6dc;border-radius:.35rem}
+#lyricStrip>* {position:absolute;top:.2rem;bottom:.2rem;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.lyric-block {border:1px solid #517667;border-radius:.3rem;touch-action:none;cursor:grab;padding:.2rem;background:#eef6e9}
+.lyric-block[aria-pressed=true] {outline:2px solid #3a5146;outline-offset:-2px}
+.lyric-block[data-chosen=true] {background:#cde3d5}
+.lyric-gap {text-align:center;font-size:.8rem;color:#44594b;padding-top:.5rem}
+#blockEditor label {margin:.5rem 0}
+#waveDiagnosis,#vocalResult {overflow-x:auto}
+#waveDiagnosis pre,#vocalResult pre,#unplacedLyrics {white-space:pre-wrap;overflow-wrap:anywhere;max-height:18rem;overflow:auto}
 #connections { max-width: 54rem; margin: 0 auto 1rem; }
 .wave-editor {
   display: grid; gap: .85rem; min-width: 0; border: 1px solid #bdc8ba;

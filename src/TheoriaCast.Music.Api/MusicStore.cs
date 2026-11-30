@@ -39,6 +39,8 @@ public sealed partial class MusicStore : IMusicLibrary
         cmd.ExecuteNonQuery();
         using (var migration=db.BeginTransaction())
         {
+            if(Value(db,"SELECT 1 FROM pragma_table_info('consultations') WHERE name='diagnosis'")==null)
+                Run(db,"ALTER TABLE consultations ADD COLUMN diagnosis TEXT");
             if (Value(db,"SELECT 1 FROM pragma_table_info('jobs') WHERE name='attempts'")==null)
                 Run(db,"ALTER TABLE jobs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0");
             foreach (var table in new[]{"jobs","tracks","works"})
@@ -75,6 +77,11 @@ public sealed partial class MusicStore : IMusicLibrary
         """);
     private static string Id() => Guid.NewGuid().ToString("N");
     public Job Submit(JobSpec input)
+    {
+        if(input.vocal_retake!=null || input.type=="retake_section")throw new ArgumentException("部分再歌唱は元テイクと小節を指定してください。");
+        return SubmitPrepared(input);
+    }
+    private Job SubmitPrepared(JobSpec input)
     {
         var s = (input with { type = input.type switch { "bgm"=>"generate_bgm","vocal"=>"generate_vocal",_=>input.type } }).Check();
         using var db = Open();
@@ -127,7 +134,7 @@ public sealed partial class MusicStore : IMusicLibrary
             if (capabilities.TryGetValue(node,out var types)) return types.Contains(s.type);
             return Value(db,"SELECT 1 FROM nodes,json_each(nodes.report,'$.types') j WHERE nodes.id=$p0 AND j.value=$p1",node,s.type)!=null;
         }
-        var order=s.preferred_node!=null?new[]{s.preferred_node}:s.type is "generate_vocal" or "regen_reading_fix"?new[]{"B","A"}:new[]{"A","B"};
+        var order=s.preferred_node!=null?new[]{s.preferred_node}:s.type is "generate_vocal" or "regen_reading_fix" or "retake_section"?new[]{"B","A"}:new[]{"A","B"};
         var role=order.FirstOrDefault(Supports)??throw new ArgumentException("この種類の曲を処理するエンジンが設定されていません。");
         var id = Id();
         Run(db,"INSERT INTO jobs(id,spec,state,created,priority,role) VALUES($p0,$p1,'queued',$p2,$p3,$p4)",

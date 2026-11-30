@@ -1,6 +1,15 @@
 "use strict";
 (() => {
   const labels = {
+  "歌詞と譜面を診断":"Diagnose lyrics and score",
+  "歌唱監査を波形で確認":"Review vocal audit on waveform",
+  "歌詞ブロック":"Lyric blocks",
+  "区間未割当の歌詞":"Unassigned lyrics",
+  "音数・密度と歌唱監査":"Note counts, density and vocal audit",
+  "選んだブロックを再歌唱":"Retake selected blocks",
+  "読み置換":"Pronunciation dictionary",
+  "提案後の音数・モーラ密度":"Note counts and density after the proposed changes",
+  "診断の音数予算と歌唱監査を参照し、歌詞と読みの変更案を返してください。":"Use the measured note budgets and vocal audit to propose lyric and reading changes.",
   "TheoriaCast.Music.Atelier｜音のアトリエ": "TheoriaCast.Music.Atelier | Sound Atelier",
   "音のアトリエ": "Sound Atelier",
   "接続先": "Servers",
