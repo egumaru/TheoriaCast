@@ -51,10 +51,39 @@ internal static class VocalDiagnosisChecks
         Require((int)worker["summary"]!["worker_requested_model_seconds"]! ==14 &&
             worker["summary"]!["conflicts"]!.AsArray().All(c=>(string?)c!["kind"]=="key_mismatch"),"Worker duration excluded from user declarations");
         Require((string?)VocalDiagnosis.Analyze(job,null,"none")["parse_status"]=="no_score","Missing score");
+        var two=Header+"% verse\nV: Vocal\nc4d4e4f4|\nV: Ins\nZ|\n% chorus\nV: Vocal\nc4d4e4f4|\nV: Ins\nZ|";
+        var timed=System.Text.Json.Nodes.JsonNode.Parse("""{"lines":[{"expected":"あさ","heard":"よる","start":0.25,"end":1.7},{"expected":"ゆめ","heard":"ゆめ","start":2.1,"end":3.9}]}""");
+        var sample=job with{lyrics="あさ\nゆめ",readings=null};
+        var post=VocalDiagnosis.Analyze(sample,two,"provided",evidence:new(4,track_id:"take",timed_audit:timed));
+        Require((bool)post["sections"]![0]!["audit_findings"]!["listening_candidate"]! &&
+            !(bool)post["sections"]![1]!["audit_findings"]!["listening_candidate"]! &&
+            (double)post["sections"]![0]!["density_ratio"]! == .5,"Timed audit joins observed lines");
+        timed!["lines"]![0]!["end"]=2.05;
+        var crossing=VocalDiagnosis.Analyze(sample,two,"provided",evidence:new(4,track_id:"take",timed_audit:timed));
+        Require(crossing["sections"]![0]!["audit_findings"]==null && crossing["audit_findings"]!=null,"Crossing audit stays global");
+        Require(VocalDiagnosis.Analyze(sample,two,"provided",evidence:new(timed_audit:timed))["audit_findings"]==null,"No Whisper on draft");
+        var bleed=VocalDiagnosis.Analyze(sample,two.Replace("% verse","% intro"),"provided")["vocal_bleeds"]!.AsArray().Single();
+        Require(bleed!["swap"]!=null,"Validated voice swap");
+        Require(post["markers"]!.AsArray().Count==1 && (bool)post["markers"]![0]!["selected"]! == false && post["lyric_blocks"]!.AsArray().Count==2,"Markers are opt-in");
+        var id=(string)post["lyric_blocks"]![0]!["id"]!;
+        VocalPlacement[] saved=[new(2,2,[0,1],"あさ\nゆめ")];
+        var reopened=VocalDiagnosis.Analyze(sample,two,"materials",evidence:new(4,track_id:"new",layout:saved));
+        Require((int)reopened["lyric_blocks"]![0]!["start_bar"]! ==2 && reopened["markers"]!.AsArray().Count==0 &&
+            reopened["unplaced_lines"]!.AsArray().Count==0,"Saved placement survives missing ASR without inheriting any marker");
+        var stale=VocalDiagnosis.Analyze(sample with{lyrics="あした"},two,"materials",evidence:new(4,track_id:"new",layout:saved));
+        Require(stale["lyric_blocks"]!.AsArray().Count==0 && stale["unplaced_lines"]!.AsArray().Count==1,"Stale layout is ignored");
+        var (blocks,measures,revised)=VocalBlocks.Prepare(post,two,[new(id,1,1,"あした")],null,"");
+        Require(blocks.Length==1 && (int)measures[0]!["mora_count"]! ==3 && VocalAbc.Parse(revised).Sections.Count==2,"Block edit remeasured");
+        try{VocalBlocks.Prepare(post,two,[new(id,2,2,"あした")],null,"");throw new Exception("Overlap accepted");}catch(ArgumentException){}
         Require(VocalDiagnosis.Mora("今日　月",new Dictionary<string,string>{{"今日　月","きょう　つき"}})==4,"Full-width phrase dictionary");
         var unknown=JsonSerializer.SerializeToElement(mcp.DiagnoseVocalTake(new(job:job)));
         Require(unknown.GetProperty("sections")[1].GetProperty("density_ratio").ValueKind==JsonValueKind.Null,"No invented lyric allocation");
         Require(!store.Jobs().Any(),"Diagnostic created a job");
+        var stored=store.Ask(new("歌詞を調整",new(kind:"generate_vocal",lyrics:"きょう",seconds:16,score_abc:score),diagnose_vocals:true));
+        var brief=JsonSerializer.SerializeToElement(mcp.RetuneVocalRecipe(consultation_id:stored.id));
+        Require(brief.GetProperty("sections").GetArrayLength()==2 && store.ConsultationById(stored.id).status=="waiting","Read-only consultation brief");
+        var proposed=mcp.SuggestInStudio(stored.id,"読みを提案",new(lyrics:"今日",readings:new(){{"今日","きょう"}},score_abc:score));
+        Require(proposed.status=="suggested" && proposed.draft.lyrics=="きょう" && store.Decide(stored.id,"applied").changes!.lyrics=="今日","Author accepts suggested lyrics and readings");
         var identity=new RequestIdentity("client",new HashSet<string>{"client"});
         var command=new VocalDiagnosisRequest(job:job,section_lines:[[],[0,1]]);
         var rpc=await mcp.CallAsync("diagnose_vocal_take",JsonSerializer.SerializeToElement(new{input=command}),identity,default);

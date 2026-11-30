@@ -9,8 +9,20 @@ namespace TheoriaCast.Music.Mcp;
 public sealed class MusicTools : IMcpToolProvider
 {
     private readonly IMusicLibrary store;
-    [DisplayName("diagnose_vocal_take"), Description("Read-only ABC vocal diagnosis. Supply a track/job id or a draft job, optional score_abc, section_lines (zero-based lyric indices per score section) and Whisper line cues. Unknown readings or assignments remain unmeasured.")]
+    [DisplayName("diagnose_vocal_take"), Description("Read-only score diagnosis. Supply track_id or draft, optional score_abc and section_lines. Returns measured densities, after-generation Whisper differences, markers and lyric blocks. No transcription or submission.")]
     public object DiagnoseVocalTake(VocalDiagnosisRequest input)=>store.DiagnoseVocalTake(input);
+    [DisplayName("retune_vocal_recipe"),Description("Prepare a read-only lyric-revision brief from a diagnostic or an Atelier consultation. Pass either input or consultation_id. Return proposed fields with suggest_in_studio for author approval.")]
+    public object RetuneVocalRecipe(VocalDiagnosisRequest? input=null,string? consultation_id=null)
+    {
+        if((input==null)==(consultation_id==null))throw new ArgumentException("Specify one input or consultation_id.");
+        var report=consultation_id!=null?store.ConsultationById(consultation_id).diagnosis:
+            System.Text.Json.JsonSerializer.SerializeToNode(store.DiagnoseVocalTake(input!))?.AsObject();
+        return RetuneBrief.From(report??throw new ArgumentException("The consultation has no saved diagnosis."),consultation_id);
+    }
+    [DisplayName("measure_vocal_blocks"),Description("Preview edited lyric blocks without generating audio. Use the track ID, digest and block IDs from diagnose_vocal_take.")]
+    public object MeasureVocalBlocks(VocalBlockRequest input)=>store.MeasureVocalBlocks(input);
+    [DisplayName("retake_vocal_blocks"),Description("Explicitly queue one new YuE2 vocal-only retake of the selected blocks, using the input digest from diagnosis. Call only after the author chooses the blocks and requests generation.")]
+    public Job RetakeVocalBlocks(VocalBlockRequest input)=>store.RetakeVocalBlocks(input.track_id,input);
     private readonly IReadOnlyDictionary<string, AIFunction> functions;
 
     public MusicTools(IMusicLibrary store)
