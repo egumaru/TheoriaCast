@@ -5,6 +5,16 @@
   const run=$("#checkVocalScore"), result=$("#vocalResult");
   let generation=0;
   const number=v=>Number.isFinite(v)?Number(v.toFixed(3)).toString():"—";
+  function measurements(report){
+    const s=report.summary,badges=el("span");badges.className="vocal-measurements";
+    const add=text=>badges.append(el("span",text));
+    add(t("譜面 ","Score ")+number(s.score_seconds)+t("秒 ／ 目標 "," s / target ")+number(s.target_seconds)+t("秒"," s"));
+    add(t("密度 ","Density ")+number(s.overall_density_ratio)+t("（未較正）"," (uncalibrated)"));
+    if(report.vocal_bleeds.length)add(t("歌唱声部の混入 ","Vocal bleed · ")+report.vocal_bleeds.length+t("区間"," sections"));
+    const lines=new Set(report.explanatory_flags.map(f=>f.line_index));
+    if(lines.size)add(t("歌詞の見直し候補 ","Lyric review · ")+lines.size+t("行"," lines"));
+    return badges;
+  }
   function button(parent,label,callback){
     const b=el("button",label);b.type="button";parent.append(b);
     b.onclick=async()=>{b.disabled=true;try{await callback();}catch(e){notice(e.message);}finally{b.disabled=false;}};
@@ -14,8 +24,8 @@
     parent.replaceChildren();
     if(!report.summary){parent.append(el("p",report.reason));return;}
     const s=report.summary;
-    parent.append(el("p",t("全曲の音数 ","Note attacks ")+s.overall_note_capacity+
-      t("　密度（未較正） "," · Morae per attack (uncalibrated) ")+number(s.overall_density_ratio)+t("　譜面の長さ "," · Score duration ")+number(s.score_seconds)+" s"));
+    parent.append(el("p",t("全曲の発音数 ","Note attacks ")+s.overall_note_capacity));
+    if(!parent.closest(".track-vocal-diagnosis"))parent.append(measurements(report));
     if(report.unresolved_tokens?.length)parent.append(el("p",t("読みを指定すると密度を計算できます　","Add readings to measure density · ")+report.unresolved_tokens.join("、")));
     const table=el("table"), head=el("tr");
     for(const label of [t("区間","Section"),t("小節","Bars"),t("発音数","Attacks"),t("密度","Density"),"Whisper"])head.append(el("th",label));
@@ -27,6 +37,11 @@
       table.append(row);
     }
     parent.append(table);
+    for(const bleed of report.vocal_bleeds){
+      const range=bleed.start_bar+"–"+bleed.end_bar;
+      parent.append(el("p",bleed.section+" · "+range+t("小節　歌唱声部 "," bars · vocal ")+bleed.vocal_attacks+
+        t("音、演奏声部 "," attacks, instrumental ")+bleed.ins_attacks+t("音"," attacks")));
+    }
     for(const section of report.sections.filter(s=>s.audit_findings?.listening_candidate)){
       const panel=el("details"),a=section.audit_findings;
       panel.append(el("summary",section.section+" · "+t("耳確認の候補","Listen back")),el("pre",a.original),el("pre","Whisper · "+a.transcript),
@@ -41,6 +56,28 @@
     for(const f of report.explanatory_flags)parent.append(el("p",t("歌詞 ","Lyric ")+(f.line_index+1)+" · "+f.kind+" · "+f.matched));
   }
   window.renderVocalDiagnosis=display;
+  const shelfObserver=new IntersectionObserver(entries=>{
+    for(const entry of entries){
+      if(!entry.isIntersecting)continue;
+      const card=entry.target;shelfObserver.unobserve(card);
+      const id=card.dataset.vocalTrack;
+      api("/tracks/"+encodeURIComponent(id)+"/diagnosis").then(report=>{
+        if(!card.isConnected || !report.summary || report.parse_status!=="ok")return;
+        const panel=el("details"),summary=el("summary",t("譜面診断","Score diagnosis"));
+        panel.className="track-vocal-diagnosis";summary.append(measurements(report));panel.append(summary);
+        panel.addEventListener("toggle",()=>{
+          if(!panel.open || panel.childElementCount>1)return;
+          const body=el("div");panel.append(body);display(body,report);
+        });
+        card.querySelector("audio").before(panel);
+      }).catch(()=>{/* The track remains available while its diagnosis is unavailable. */});
+    }
+  });
+  window.observeVocalDiagnoses=()=>{
+    shelfObserver.disconnect();
+    for(const card of document.querySelectorAll("#tracks article[data-vocal-track]"))shelfObserver.observe(card);
+  };
+  window.observeVocalDiagnoses();
   function sync(){generation++;result.replaceChildren();host.hidden=form.elements.kind.value!=="generate_vocal";}
   form.addEventListener("input",sync);form.addEventListener("change",sync);sync();
   run.onclick=async()=>{

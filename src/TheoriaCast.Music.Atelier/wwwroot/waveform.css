@@ -1,6 +1,10 @@
 .connecting nav, .connecting main { display: none; }
 #vocalLane {min-width:0;margin:0;padding:0;border:0;background:transparent}
 #vocalLane h4 {margin:.1rem 0 .35rem}
+.track-vocal-diagnosis {margin:.4rem 0}
+.track-vocal-diagnosis summary {cursor:pointer}
+.vocal-measurements {display:inline-flex;flex-wrap:wrap;gap:.3rem;margin:.2rem .45rem;vertical-align:middle}
+.vocal-measurements>span {border:1px solid #ccd6c9;border-radius:.35rem;background:#eef2eb;color:#34493b;padding:.05rem .45rem;font-size:.82rem}
 #vocalLaneStatus:empty {display:none}
 #lyricStrip {position:relative;height:3rem;overflow:hidden;background:#e0e6dc;border-radius:.35rem}
 #lyricStrip>* {position:absolute;top:.2rem;bottom:.2rem;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}

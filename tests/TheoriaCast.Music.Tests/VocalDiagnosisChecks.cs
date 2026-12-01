@@ -64,6 +64,14 @@ internal static class VocalDiagnosisChecks
         Require(VocalDiagnosis.Analyze(sample,two,"provided",evidence:new(timed_audit:timed))["audit_findings"]==null,"No Whisper on draft");
         var bleed=VocalDiagnosis.Analyze(sample,two.Replace("% verse","% intro"),"provided")["vocal_bleeds"]!.AsArray().Single();
         Require(bleed!["swap"]!=null,"Validated voice swap");
+        var three=two.Replace("% verse","% intro").Replace("c4d4e4f4","c4d4e4z4");
+        Require(VocalDiagnosis.Analyze(sample,three,"provided")["vocal_bleeds"]!.AsArray().Count==0,"Three intro attacks do not trigger a swap");
+        var occupied=two.Replace("% verse","% interlude").Replace("V: Ins\nZ|","V: Ins\nG16|");
+        Require(VocalDiagnosis.Analyze(sample,occupied,"provided")["vocal_bleeds"]!.AsArray().Count==0,"Instrumental voice already occupied");
+        var flags=VocalDiagnosis.Analyze(sample with{lyrics="いつでも\nでもゆめ\n"+new string('あ',17)},two,"provided");
+        var marked=flags["explanatory_flags"]!.AsArray();
+        Require(marked.Count==2 && (int)marked[0]!["line_index"]! ==1 && (int)marked[1]!["line_index"]! ==2 &&
+            (string?)flags["status"]=="uncalibrated","Connector boundaries and long lines are observations without density warnings");
         Require(post["markers"]!.AsArray().Count==1 && (bool)post["markers"]![0]!["selected"]! == false && post["lyric_blocks"]!.AsArray().Count==2,"Markers are opt-in");
         var id=(string)post["lyric_blocks"]![0]!["id"]!;
         VocalPlacement[] saved=[new(2,2,[0,1],"あさ\nゆめ")];
