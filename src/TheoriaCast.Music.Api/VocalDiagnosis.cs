@@ -60,7 +60,7 @@ public sealed partial class MusicStore
         if(spec.lyrics!=stored?.lyrics || abc!=(material??stored?.score_abc) || input.section_lines!=null)evidence=evidence with{layout=null};
         string source=supplied!=null?"provided":material!=null?"materials/score.abc":stored?.score_abc!=null?"job.spec.score_abc":"none";
         return VocalDiagnosis.Analyze(spec,abc,source,workerStyle,input.section_lines,input.whisper??cues??spec.cues,
-            evidence:evidence,options:VocalDiagnosticOptions.Load(Root));
+            evidence:evidence,options:input.extended?VocalDiagnosticOptions.Load(Root):null,extended:input.extended);
     }
 }
 

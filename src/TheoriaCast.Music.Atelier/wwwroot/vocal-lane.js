@@ -121,7 +121,7 @@
     $("#waveDiagnosis").replaceChildren();$("#unplacedLyrics").textContent="";
     if(!track)return;
     try{
-      const r=await api("/tracks/"+encodeURIComponent(track)+"/diagnosis");
+      const r=await api("/tracks/"+encodeURIComponent(track)+"/diagnosis?extended=true");
       if(rev!==version || !r.summary)return;
       const tr=tracks.find(t=>t.id===track);
       report=r;useScoreGrid?.(r.summary);blocks=(r.lyric_blocks??[]).map(b=>({...b,original:{...b}}));panel.hidden=false;

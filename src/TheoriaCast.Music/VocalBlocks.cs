@@ -14,7 +14,7 @@ public static class VocalBlocks
     public static string[] SingingLines(string text)=>VocalLyrics.Read(new("generate_vocal",lyrics:text)).Select(l=>l.original).ToArray();
     // Restore the author's bar assignments even if the new master has incomplete ASR.
     // Only the audit of the current master can create new listening markers.
-    internal static void Restore(JsonObject report,VocalPlacement[] layout,VocalWhisper audit)
+    internal static void Restore(JsonObject report,VocalPlacement[] layout,VocalWhisper audit,Func<double,double,bool> comparable)
     {
         var lyrics=report["lyrics"]!.AsArray();var sections=report["sections"]!.AsArray();
         var counts=sections.SelectMany(s=>s!["phrases"]!.AsArray()).SelectMany(p=>p!["bar_attacks"]!.Deserialize<int[]>()!).ToArray();
@@ -33,7 +33,7 @@ public static class VocalBlocks
             string id=$"{section}:{block.start_bar}-{last}";
             blocks.Add(VocalDiagnosis.Object(new{id,section,block.start_bar,block.end_bar,block.line_indices,block.lyrics,note_capacity=capacity,mora_count=mora,density_ratio=density}));
             double a=(block.start_bar-1)*seconds,b=last*seconds;
-            var finding=JsonSerializer.SerializeToNode(audit.Section(a,b,block.line_indices));
+            var finding=comparable(a,b)?JsonSerializer.SerializeToNode(audit.Section(a,b,block.line_indices)):null;
             if((bool?)finding?["listening_candidate"]==true && b<=(double?)report["summary"]!["actual_audio_seconds"]+.001)
                 markers.Add(VocalDiagnosis.Object(new{section,block.start_bar,block.end_bar,start_seconds=a,end_seconds=b,block_ids=new[]{id},
                     density_ratio=density,above_track_density=density>(double?)report["summary"]!["overall_density_ratio"],selected=false}));

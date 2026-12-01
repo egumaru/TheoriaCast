@@ -99,7 +99,7 @@
         measured.append(el("summary",window.musicText("提案後の音数・モーラ密度")),content);
         preview.append(measured);
         const revised={...record.draft,...Object.fromEntries(changes)};
-        api("/composition/diagnose","POST",{draft:revised}).then(report=>{
+        api("/composition/diagnose","POST",{draft:revised,extended:true}).then(report=>{
           if(current?.id===record.id && measured.isConnected)window.renderVocalDiagnosis?.(content,report);
         }).catch(e=>{content.textContent=e.message;});
       }

@@ -30,7 +30,7 @@ public sealed partial class MusicStore
         if (string.IsNullOrWhiteSpace(request.question) || request.question.Length > 3000 || request.draft is null)
             throw new ArgumentException("相談したいことを3000文字以内で入力してください。");
         request.draft.Validate();
-        var diagnosis=request.diagnose_vocals?Diagnose(new(track_id:request.track_id,draft:request.draft)):null;
+        var diagnosis=request.diagnose_vocals?Diagnose(new(track_id:request.track_id,draft:request.draft,extended:true)):null;
         using var db = Open();
         using var tx = db.BeginTransaction();
         if (request.replaces != null)

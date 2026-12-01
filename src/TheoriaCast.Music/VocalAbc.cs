@@ -77,6 +77,8 @@ internal sealed class VocalAbc
                 if(!headers.TryAdd(line[..1],line[2..].Trim())) throw Error("Repeated header.");
                 continue;
             }
+            if(line.Contains("|:") || line.Contains(":|"))throw Error("Repeat bars are unsupported.");
+            if(line.Length>1 && line[1]==':')throw Error("Unsupported inline field: "+line[..2]);
             if(lane==null || score.Sections.Count==0 || !line.EndsWith('|')) throw Error("Expected section, voice and complete bars.");
             var bars=lane=="Vocal"?score.Sections[^1].Vocal:score.Sections[^1].Instrument;
             foreach(var part in line[..^1].Split('|'))
@@ -130,7 +132,8 @@ internal sealed class VocalAbc
                     ties[lane]=token.Groups["tie"].Value=="-"?(natural,sounding):null;
                 }
                 if(ticks!=score.Ticks) throw Error("Incomplete bar or unsupported separator.");
-                bars.Add(new(attacks,lastRest>0?suffix:0,lastRest,bar,pickupOffset));
+                // Only a suffix beginning in the second half can lead into the next phrase.
+                bars.Add(new(attacks,lastRest>0 && lastRest*2>=score.Ticks?suffix:0,lastRest,bar,pickupOffset));
             }
         }
         if(score.Sections.Count==0 || score.Sections.Any(s=>s.Vocal.Count==0 || s.Vocal.Count!=s.Instrument.Count))

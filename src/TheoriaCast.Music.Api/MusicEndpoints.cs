@@ -53,7 +53,11 @@ internal sealed class MusicEndpoints(MusicStore store, ILogger<MusicEndpoints> l
             switch (operationId)
             {
                 case "version": return Result(MusicRelease.Of(typeof(MusicStore).Assembly));
-                case "trackDiagnosis": return Result(store.DiagnoseVocalTake(new(track_id:id)));
+                case "trackDiagnosis":
+                    bool extended=false;
+                    if(request.Query.TryGetValue("extended",out var projection) && !bool.TryParse(projection,out extended))
+                        throw new ArgumentException("extended must be true or false.");
+                    return Result(store.DiagnoseVocalTake(new(track_id:id,extended:extended)));
                 case "blockDiagnosis": return Result(store.MeasureVocalBlocks(await Body<VocalBlockRequest>()));
                 case "sectionRetake": return Accepted(store.RetakeVocalBlocks(id,await Body<VocalBlockRequest>()));
                 case "diagnoseDraft":

@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Lucene.Net.Analysis.Ja;
+using Lucene.Net.Analysis.Ja.TokenAttributes;
+using Lucene.Net.Analysis.TokenAttributes;
 
 namespace TheoriaCast.Music;
 
@@ -8,15 +11,32 @@ internal static class VocalLyrics
 {
     internal sealed record Line(int line_index, string original, string reading, int? mora_count, int long_vowel_count,
         string[] unresolved_tokens, string? section);
-    private const string Brackets = @"\[[^\]]*\]|【[^】]*】|［[^］]*］|\([^)]*\)|（[^）]*）|<[^>]*>";
+    private const string Brackets = @"\[[^\]]*\]|【[^】]*】|［[^］]*］|\([^)]*\)|（[^）]*）|<[^>]*>|＜[^＞]*＞";
     private const string Direction = @"^(?:#|※|ト書き|演奏指示|間奏(?:$|[：:])|前奏(?:$|[：:])|後奏(?:$|[：:])|(?:短い|長い)?(?:ピアノ|ギター|ドラム|ストリングス)の(?:導入|間奏|ソロ)|(?:intro|outro|instrumental|verse|chorus|bridge)(?:\s*\d+)?$)";
     private static readonly Dictionary<string,string> WorkerWords = new()
         {["根菜"]="こんさい",["気に入る"]="きにいる",["入る"]="はいる",["開ける"]="あける",["ページ"]="ぺーじ"};
-    // Deliberately conservative. Homographs without an author-supplied reading remain unresolved.
-    private static readonly Dictionary<string,string> Lexicon = new()
-        {["今日"]="きょう",["指先"]="ゆびさき",["電車"]="でんしゃ",["画面"]="がめん",["帰り道"]="かえりみち",
-         ["通知欄"]="つうちらん",["通知"]="つうち",["聖域"]="せいいき",["既読"]="きどく",["境界線"]="きょうかいせん",
-         ["採点外"]="さいてんがい",["世界"]="せかい",["再生"]="さいせい",["点数"]="てんすう",["窓"]="まど",["歌詞"]="かし"};
+    private static readonly Regex Kanji=new(@"[\p{IsCJKUnifiedIdeographs}\p{IsCJKUnifiedIdeographsExtensionA}々]");
+    private static string NormalizeReading(string text)=>string.Concat(text.Normalize(NormalizationForm.FormKC)
+        .Select(c=>c is >= 'ァ' and <= 'ヶ'?(char)(c-96):c));
+    private static string DictionaryReading(string text)
+    {
+        if(!Kanji.IsMatch(text))return text;
+        using var tokenizer=new JapaneseTokenizer(new StringReader(text),null,false,JapaneseTokenizerMode.NORMAL);
+        var offset=tokenizer.AddAttribute<IOffsetAttribute>();
+        var reading=tokenizer.AddAttribute<IReadingAttribute>();
+        var result=new StringBuilder();
+        int end=0;
+        tokenizer.Reset();
+        while(tokenizer.IncrementToken()){
+            string term=text[offset.StartOffset..offset.EndOffset];
+            result.Append(text,end,offset.StartOffset-end);
+            string? kana=Kanji.IsMatch(term)?reading.GetReading():null;
+            result.Append(string.IsNullOrEmpty(kana)?term:kana);
+            end=offset.EndOffset;
+        }
+        tokenizer.End();
+        return result.Append(text,end,text.Length-end).ToString();
+    }
     private static readonly Regex Header=new(@"^(?:\[|【|［|%)?\s*(intro|前奏|イントロ|verse|[aａ]メロ|pre[- ]?chorus|[bｂ]メロ|chorus|サビ|bridge|ブリッジ|interlude|間奏|outro|後奏|アウトロ)[ _-]*(\d*)\s*[\]】］]?$", RegexOptions.IgnoreCase);
     internal static string? Section(string text)
     {
@@ -55,21 +75,21 @@ internal static class VocalLyrics
         string? section=null;
         var occurrences=new Dictionary<string,int>();
         foreach(string raw in job.lyrics.Split('\n')){
-            var name=Section(raw);
+            var normalized=raw.Normalize(NormalizationForm.FormKC);
+            var name=Section(normalized);
             if(name!=null){occurrences[name]=occurrences.GetValueOrDefault(name)+1;
                 section=name+"_"+occurrences[name];continue;}
             var cleaned=Regex.Replace(raw,Brackets,"").Trim();
-            if(cleaned.Length>0 && !Regex.IsMatch(cleaned,Direction,RegexOptions.IgnoreCase))lines.Add((cleaned,section));
+            if(cleaned.Length>0 && !Regex.IsMatch(Regex.Replace(normalized,Brackets,"").Trim(),Direction,RegexOptions.IgnoreCase))lines.Add((cleaned,section));
         }
-        var source=string.Join("\n",lines.Select(l=>l.Text)).Normalize(NormalizationForm.FormKC);
-        var rules=new Dictionary<string,string>(WorkerWords);
+        var source=NormalizeReading(string.Join("\n",lines.Select(l=>l.Text)));
+        var rules=WorkerWords.ToDictionary(kv=>NormalizeReading(kv.Key),kv=>kv.Value);
         if(Regex.IsMatch(job.theme+" "+source,"金融|株価|投資|取引|相場|為替"))rules["市場"]="しじょう";
         foreach(Match m in Regex.Matches(source,@"(?<![〇零一二三四五六七八九])([一二][〇零一二三四五六七八九]{3})(?=年)|(?<!\d)([12]\d{3})(?=年)"))
             rules[m.Value+"年"]=Year(m.Value);
-        foreach(var (word,reading) in job.readings??[])rules[word.Normalize(NormalizationForm.FormKC)]=reading;
+        foreach(var (word,reading) in job.readings??[])rules[NormalizeReading(word)]=NormalizeReading(reading);
         return lines.Select((line,i)=>{
-            string reading=ReplaceOnce(ReplaceOnce(line.Text.Normalize(NormalizationForm.FormKC),rules),Lexicon).Normalize(NormalizationForm.FormKC);
-            reading=string.Concat(reading.Select(c=>c is >= 'ァ' and <= 'ヶ'?(char)(c-96):c));
+            string reading=NormalizeReading(DictionaryReading(ReplaceOnce(NormalizeReading(line.Text),rules)));
             int count=0,longVowels=0;
             var unknown=new List<string>();
             bool previousKana=false,combine=false;
@@ -82,7 +102,7 @@ internal static class VocalLyrics
                     previousKana=true;combine=!"んっゕゖあいえお".Contains(c);continue;
                 }
                 previousKana=combine=false;
-                if("[]【】()<>".Contains(c) || (!char.IsWhiteSpace(c) && !"〜~、。・，,.!！?？:：;；…「」『』“”\"'—-".Contains(c))){
+                if("[]【】()<>".Contains(c) || (!char.IsWhiteSpace(c) && !"〜~、。・，,.!！?？:：;；…「」『』“”\"'—-♪♫♬".Contains(c))){
                     int start=n;
                     while(n+1<reading.Length && char.IsLetterOrDigit(reading[n+1]) && !(reading[n+1] is >= 'ぁ' and <= 'ゖ'))n++;
                     unknown.Add(reading[start..(n+1)]);

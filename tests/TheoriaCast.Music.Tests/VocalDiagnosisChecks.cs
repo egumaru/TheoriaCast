@@ -37,7 +37,8 @@ internal static class VocalDiagnosisChecks
             Require(result.GetProperty("parse_status").GetString()=="unparseable" && result.GetProperty("summary").ValueKind==JsonValueKind.Null,"Fail closed: "+bad);
         }
         Require(VocalDiagnosis.Mora("キャット、コーヒー",new Dictionary<string,string>())==7,"Yoon, sokuon, long vowels");
-        Require(VocalDiagnosis.Mora("きょう未知",new Dictionary<string,string>())==null,"Unresolved reading");
+        Require(VocalDiagnosis.Mora("きょう未知",new Dictionary<string,string>())==4,"Dictionary readings for ordinary kanji");
+        Require(VocalDiagnosis.Mora("きょうXYZ",new Dictionary<string,string>())==null,"Unresolved reading");
         foreach(var (meter,unit,tempo,notes,count,seconds) in new[]{
             ("3/4","1/8","1/4=120","C2D2E2|",3,1.5),("6/8","1/8","3/8=90","C3-C3|",1,4d/3),
             ("2/4","1/16","1/4=60","z6C2|",1,2d),("4/4","1/8","1/8=120","Z|",0,4d),
@@ -47,38 +48,85 @@ internal static class VocalDiagnosisChecks
             Require((int)measure["total_capacity"]! ==count && Math.Abs((double)measure["score_seconds"]!-seconds)<1e-9,"Hand counted metre "+meter);
         }
         Require(VocalDiagnosis.Mora("ぁ あぁ ファ んっ きって く〜 ヵヶ",new Dictionary<string,string>())==12,"Small kana, terminal sokuon and wave dash");
+        foreach(var (word,n) in new[]{("あっ",1),("きって",3),("あ〜",2),("あ～",2),("ららら♪",3),("ゃ",1),("（コーラス）夢",2)})
+            Require(VocalDiagnosis.Mora(word,new Dictionary<string,string>())==n,"Mora rules: "+word);
+        Require(VocalLyrics.Read(job with{lyrics="ト書き：ピアノ\n[Verse]\n窓の月"}).Length==1,"Stage directions and section headings excluded");
+        Require(VocalDiagnosis.Mora("ﾕﾒ",new Dictionary<string,string>{{"ゆめ","よるのゆめ"}})==5,"Normalize kana before substitutions");
         var worker=VocalDiagnosis.Analyze(job with{style="",prompt_md="Key: Gm"},score,"provided","Japanese vocals, approximately 14 seconds, clean ending");
         Require((int)worker["summary"]!["worker_requested_model_seconds"]! ==14 &&
             worker["summary"]!["conflicts"]!.AsArray().All(c=>(string?)c!["kind"]=="key_mismatch"),"Worker duration excluded from user declarations");
         Require((string?)VocalDiagnosis.Analyze(job,null,"none")["parse_status"]=="no_score","Missing score");
+        const string parts="イントロ8秒、サビ前に2秒のブレイク、fade out over the last 5 seconds, 4 seconds long intro, 0.8 seconds of silence";
+        var durations=VocalDiagnosis.Analyze(job with{seconds=162,style=parts,prompt_md="2分42秒"},score,"provided");
+        var durationFlags=durations["summary"]!["conflicts"]!.AsArray().Where(f=>(string?)f!["kind"]=="style_duration_conflict").ToArray();
+        Require(durationFlags.Length==1 && (double)durationFlags[0]!["declared_seconds"]! ==162 &&
+            (string?)durations["suggested_changes"]!["prompt_md"]=="" && durations["suggested_changes"]!["style"]==null,
+            "Whole-song duplicate removed as one value, arrangement durations preserved");
+        var equal=VocalDiagnosis.Analyze(job with{seconds=162,style="approximately 162 seconds"},Header+
+            "% verse\nV: Vocal\nZ81|\nV: Ins\nZ81|","provided");
+        Require((double)equal["summary"]!["score_seconds"]! ==162 && (string?)equal["summary"]!["conflicts"]![0]!["kind"]=="style_duration_conflict" &&
+            (string?)equal["suggested_changes"]!["style"]=="","Author duration duplicated even when goal and score agree");
+        var breathing=Header+"% verse\nV: Vocal\nc4d4e4f4|g4a4b4c'4|c'4b4a4g4|c2z2d2e2f2g2a2b2|\nV: Ins\nZ4|\n% chorus\nV: Vocal\nc16|c16|c16|c16|\nV: Ins\nZ4|";
+        var restSections=Run(breathing).GetProperty("sections");
+        Require(restSections[0].GetProperty("total_capacity").GetInt32()==19 && restSections[1].GetProperty("total_capacity").GetInt32()==4,
+            "An early breath leaves six attacks in the original verse");
+        // Ah! vous dirai-je, maman (Twinkle, Twinkle). Six four-bar phrases, seven attacks per phrase.
+        const string twinkle="C2C2|G2G2|A2A2|G4|F2F2|E2E2|D2D2|C4|G2G2|F2F2|E2E2|D4|G2G2|F2F2|E2E2|D4|C2C2|G2G2|A2A2|G4|F2F2|E2E2|D2D2|C4|";
+        var tune=VocalDiagnosis.Analyze(job,"M:4/4\nL:1/4\nQ:1/4=120\nK:C\n% verse\nV: Vocal\n"+twinkle+"\nV: Ins\nZ24|","provided");
+        Require(tune["sections"]![0]!["note_attacks"]!.AsArray().All(p=>(int)p! ==7) &&
+            (int)tune["summary"]!["total_capacity"]! ==42 && (double)tune["summary"]!["score_seconds"]! ==48,"Hand-counted traditional melody");
+        // Four more identifiable public-domain openings. L:1/8, independent hand totals per bar.
+        foreach(var (name,notes,expected) in new[]{
+            ("Ode to Joy","E2E2F2G2|G2F2E2D2|C2C2D2E2|E3D1D4|",new[]{4,4,4,3}),
+            ("Frere Jacques","C2D2E2C2|C2D2E2C2|E2F2G4|E2F2G4|",new[]{4,4,3,3}),
+            ("Mary Had a Little Lamb","E2D2C2D2|E2E2E4|D2D2D4|E2G2G4|",new[]{4,3,3,3}),
+            ("London Bridge","G3A1G2F2|E2F2G4|D2E2F4|E2F2G4|",new[]{4,3,3,3})}){
+            var reference=VocalDiagnosis.Analyze(job,"M:4/4\nL:1/8\nQ:1/4=120\nK:C\n% verse\nV: Vocal\n"+notes+"\nV: Ins\nZ4|","provided");
+            Require(reference["sections"]![0]!["phrases"]![0]!["bar_attacks"]!.Deserialize<int[]>()!.SequenceEqual(expected),name);
+        }
+        foreach(var (fragment,reason) in new[]{("K:G\nb16|","inline field: K:"),("M:3/4\nb16|","inline field: M:"),
+            ("Q:1/4=60\nb16|","inline field: Q:"),("b0|","Invalid duration"),("|:b16:|","Repeat bars"),("b16-|","Unfinished tie")})
+            Require(Run(score.Replace("b16|","\n"+fragment)).GetProperty("reason").GetString()!.Contains(reason),"Rejection reason for "+fragment);
+        var longScore=Header+"% intro\nV: Vocal\nZ8|\nV: Ins\nZ8|\n% verse\nV: Vocal\n"+string.Concat(Enumerable.Repeat("C16|",16))+
+            "\nV: Ins\nZ16|\n% chorus\nV: Vocal\n"+string.Concat(Enumerable.Repeat("G16|",16))+"\nV: Ins\nZ16|";
+        foreach(var (onset,audio) in new[]{(47.5,80d),(46d,89d)}){
+            var guarded=VocalDiagnosis.Analyze(job with{lyrics="あさ"},longScore,"provided",cues:[new(onset,onset+.2,"あさ")],evidence:new(audio,track_id:"take"));
+            Require(guarded["sections"]!.AsArray().Skip(1).All(s=>s!["density_ratio"]==null) && guarded["summary"]!["overall_density_ratio"]!=null,
+                "Ambiguous onset or incompatible audio clock retains whole-song measurement");
+        }
         var two=Header+"% verse\nV: Vocal\nc4d4e4f4|\nV: Ins\nZ|\n% chorus\nV: Vocal\nc4d4e4f4|\nV: Ins\nZ|";
-        var timed=System.Text.Json.Nodes.JsonNode.Parse("""{"lines":[{"expected":"あさ","heard":"よる","start":0.25,"end":1.7},{"expected":"ゆめ","heard":"ゆめ","start":2.1,"end":3.9}]}""");
+        var timed=System.Text.Json.Nodes.JsonNode.Parse("""{"lines":[{"expected":"あさ","heard":"よる","start":0.25,"end":1.7},{"expected":"ゆめ","heard":"ゆめ","start":2.65,"end":3.9}]}""");
         var sample=job with{lyrics="あさ\nゆめ",readings=null};
-        var post=VocalDiagnosis.Analyze(sample,two,"provided",evidence:new(4,track_id:"take",timed_audit:timed));
+        var post=VocalDiagnosis.Analyze(sample,two,"provided",evidence:new(4,track_id:"take",timed_audit:timed),extended:true);
+        var basic=VocalDiagnosis.Analyze(sample,two,"provided",evidence:new(4,track_id:"take",timed_audit:timed));
+        Require(basic["audit_findings"]==null && basic["vocal_bleeds"]!.AsArray().Count==0 &&
+            basic["explanatory_flags"]!.AsArray().Count==0 && !basic.ContainsKey("markers") &&
+            basic["sections"]!.AsArray().All(s=>s!["audit_findings"]==null && s["explanatory_flags"]!.AsArray().Count==0 &&
+                s["phrases"]!.AsArray().All(p=>p!["audit_findings"]==null)),"Default contract at every level");
         Require((bool)post["sections"]![0]!["audit_findings"]!["listening_candidate"]! &&
             !(bool)post["sections"]![1]!["audit_findings"]!["listening_candidate"]! &&
             (double)post["sections"]![0]!["density_ratio"]! == .5,"Timed audit joins observed lines");
         timed!["lines"]![0]!["end"]=2.05;
-        var crossing=VocalDiagnosis.Analyze(sample,two,"provided",evidence:new(4,track_id:"take",timed_audit:timed));
+        var crossing=VocalDiagnosis.Analyze(sample,two,"provided",evidence:new(4,track_id:"take",timed_audit:timed),extended:true);
         Require(crossing["sections"]![0]!["audit_findings"]==null && crossing["audit_findings"]!=null,"Crossing audit stays global");
         Require(VocalDiagnosis.Analyze(sample,two,"provided",evidence:new(timed_audit:timed))["audit_findings"]==null,"No Whisper on draft");
-        var bleed=VocalDiagnosis.Analyze(sample,two.Replace("% verse","% intro"),"provided")["vocal_bleeds"]!.AsArray().Single();
+        var bleed=VocalDiagnosis.Analyze(sample,two.Replace("% verse","% intro"),"provided",extended:true)["vocal_bleeds"]!.AsArray().Single();
         Require(bleed!["swap"]!=null,"Validated voice swap");
         var three=two.Replace("% verse","% intro").Replace("c4d4e4f4","c4d4e4z4");
-        Require(VocalDiagnosis.Analyze(sample,three,"provided")["vocal_bleeds"]!.AsArray().Count==0,"Three intro attacks do not trigger a swap");
+        Require(VocalDiagnosis.Analyze(sample,three,"provided",extended:true)["vocal_bleeds"]!.AsArray().Count==0,"Three intro attacks do not trigger a swap");
         var occupied=two.Replace("% verse","% interlude").Replace("V: Ins\nZ|","V: Ins\nG16|");
-        Require(VocalDiagnosis.Analyze(sample,occupied,"provided")["vocal_bleeds"]!.AsArray().Count==0,"Instrumental voice already occupied");
-        var flags=VocalDiagnosis.Analyze(sample with{lyrics="いつでも\nでもゆめ\n"+new string('あ',17)},two,"provided");
+        Require(VocalDiagnosis.Analyze(sample,occupied,"provided",extended:true)["vocal_bleeds"]!.AsArray().Count==0,"Instrumental voice already occupied");
+        var flags=VocalDiagnosis.Analyze(sample with{lyrics="いつでも\nでもゆめ\n"+new string('あ',17)},two,"provided",extended:true);
         var marked=flags["explanatory_flags"]!.AsArray();
         Require(marked.Count==2 && (int)marked[0]!["line_index"]! ==1 && (int)marked[1]!["line_index"]! ==2 &&
             (string?)flags["status"]=="uncalibrated","Connector boundaries and long lines are observations without density warnings");
         Require(post["markers"]!.AsArray().Count==1 && (bool)post["markers"]![0]!["selected"]! == false && post["lyric_blocks"]!.AsArray().Count==2,"Markers are opt-in");
         var id=(string)post["lyric_blocks"]![0]!["id"]!;
         VocalPlacement[] saved=[new(2,2,[0,1],"あさ\nゆめ")];
-        var reopened=VocalDiagnosis.Analyze(sample,two,"materials",evidence:new(4,track_id:"new",layout:saved));
+        var reopened=VocalDiagnosis.Analyze(sample,two,"materials",evidence:new(4,track_id:"new",layout:saved),extended:true);
         Require((int)reopened["lyric_blocks"]![0]!["start_bar"]! ==2 && reopened["markers"]!.AsArray().Count==0 &&
             reopened["unplaced_lines"]!.AsArray().Count==0,"Saved placement survives missing ASR without inheriting any marker");
-        var stale=VocalDiagnosis.Analyze(sample with{lyrics="あした"},two,"materials",evidence:new(4,track_id:"new",layout:saved));
+        var stale=VocalDiagnosis.Analyze(sample with{lyrics="あした"},two,"materials",evidence:new(4,track_id:"new",layout:saved),extended:true);
         Require(stale["lyric_blocks"]!.AsArray().Count==0 && stale["unplaced_lines"]!.AsArray().Count==1,"Stale layout is ignored");
         var (blocks,measures,revised)=VocalBlocks.Prepare(post,two,[new(id,1,1,"あした")],null,"");
         Require(blocks.Length==1 && (int)measures[0]!["mora_count"]! ==3 && VocalAbc.Parse(revised).Sections.Count==2,"Block edit remeasured");
@@ -98,11 +146,13 @@ internal static class VocalDiagnosisChecks
         var identity=new RequestIdentity("client",new HashSet<string>{"client"});
         var command=new VocalDiagnosisRequest(job:job,section_lines:[[],[0,1]]);
         var rpc=await mcp.CallAsync("diagnose_vocal_take",JsonSerializer.SerializeToElement(new{input=command}),identity,default);
+        var rpcExtended=await mcp.CallAsync("diagnose_vocal_take",JsonSerializer.SerializeToElement(new{input=command with{extended=true}}),identity,default);
         using var body=new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(command));
         var api=new MusicEndpoints(store,NullLogger<MusicEndpoints>.Instance);
         var reply=await api.InvokeAsync("diagnoseVocalTake",new ApiInvocation(body,new Dictionary<string,string>(),
             new Dictionary<string,string>(),null,identity),default);
-        Require(reply.StatusCode==200 && rpc.GetProperty("sections")[1].GetProperty("total_capacity").GetInt32()==7,
+        Require(reply.StatusCode==200 && !rpc.TryGetProperty("lyric_blocks",out _) && rpcExtended.TryGetProperty("lyric_blocks",out _) &&
+            rpc.GetProperty("sections")[1].GetProperty("total_capacity").GetInt32()==7,
             "API and MCP operation dispatch");
         Console.WriteLine("PASS: vocal ABC fixtures, pickup ownership, ties, morae, declarations, fail-closed parsing, API and MCP");
     }

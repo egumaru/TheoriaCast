@@ -8,7 +8,7 @@ public sealed partial class MusicStore
     private (JobSpec Job,JsonArray Measures) PrepareVocalBlocks(VocalBlockRequest input)
     {
         var track=GetTrack(input.track_id);
-        var diagnosis=Diagnose(new(track_id:input.track_id,singing_audit:input.singing_audit));
+        var diagnosis=Diagnose(new(track_id:input.track_id,singing_audit:input.singing_audit,extended:true));
         if((string?)diagnosis["meta"]?["input_sha256"]!=input.input_sha256)
             throw new InvalidOperationException("診断が更新されました。ブロックを読み直してください。");
         if(diagnosis["lyric_blocks"]==null)throw new ArgumentException("対応づけできた歌詞ブロックがありません。");

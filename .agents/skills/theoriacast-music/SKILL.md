@@ -69,6 +69,6 @@ Music API 0.2.4 以降で区間を並べたり反復する場合は、[クリッ
 
 ## 譜面診断と部分再歌唱
 
-1. テイクを調べるには `diagnose_vocal_take` に `input.track_id`、生成前は `input.draft` を渡す。区間の音数、モーラ密度、未解決の読みを確認する。密度は未較正。Whisperの原詞との差は耳確認の候補として伝える。
+1. テイクを調べるには `diagnose_vocal_take` に `input.track_id`、生成前は `input.draft` を渡す。区間の音数、モーラ密度、未解決の読みを確認する。密度は未較正。声部混入・説明調・Whisperの実測、波形用のブロックとマーカーが必要なら、同じ入力に `extended: true` を付ける。原詞との差は耳確認の候補として伝える。
 2. 作曲相談の依頼は `retune_vocal_recipe` に `consultation_id` を渡す。診断済みの小節・フレーズ予算を守り、元歌詞と修正理由を示す。歌唱指示は歌詞に混ぜない。`suggest_in_studio` の `changes` には歌詞、読み辞書、必要な場合の譜面など、採用してほしい項目だけを入れる。利用者が差分を確認して下書きに採用する。
 3. 波形のブロック編集では `lyric_blocks` の ID・小節範囲・歌詞を使い、`measure_vocal_blocks` に `track_id`、`input_sha256`、`blocks` を渡す。再生・診断・編集で生成を始めない。利用者が対象を選んで再歌唱を依頼した場合に `retake_vocal_blocks` に同じ入力を渡す。結果は新しいテイク。分離に問題がある場合は `retake_review` と試聴音源を確認する。

@@ -46,19 +46,23 @@ internal sealed class VocalWhisper
                 result.heard=segments.Select(r=>new Row(Time(r!["start"]),Time(r["end"]),Text(r["text"])??"")).ToArray();
             transcript=Text(attempt?["transcript"])??string.Join("\n",result.heard.Select(r=>r.text));
             result.originals=(cues??[]).Where(c=>c!=null).Select(c=>new Row(c.start,c.end,c.text)).ToArray();
-        }else return result;
+        }else {
+            result.originals=(cues??[]).Where(c=>c!=null).Select(c=>new Row(c.start,c.end,c.text)).ToArray();
+        }
         // Whisper on the pre-master can run past the finished audio. Keep the whole transcript,
         // but do not attribute those out-of-bounds rows to a section of the delivered take.
         if(evidence.audio_seconds is {} duration)
             result.heard=result.heard.Where(r=>r.start>=0 && r.end<=duration+.05).ToArray();
-        result.complete=Valid(result.originals,evidence.audio_seconds) && Valid(result.heard,evidence.audio_seconds) &&
+        result.complete=Valid(result.originals,evidence.audio_seconds) &&
             result.originals.Select(r=>Normalize(r.text)).SequenceEqual(lyrics.Select(l=>Normalize(l.original)));
+        if(check==null && evidence.timed_audit==null)return result;
         var original=string.Join("\n",lyrics.Select(l=>l.original));
         result.Overall=new{source,original,transcript,passed=check?["passed"],has_difference=string.IsNullOrWhiteSpace(transcript)?(bool?)null:Normalize(original)!=Normalize(transcript),
             difference=string.IsNullOrWhiteSpace(transcript)?null:Difference(original,transcript),issues=check?["issues"],
-            alignment=result.complete?"timed":"global_only"};
+            alignment=result.complete && Valid(result.heard,evidence.audio_seconds)?"timed":"global_only"};
         return result;
     }
+    internal bool NearOnset(double boundary,double margin)=>originals.Any(r=>Math.Abs(r.start-boundary)<=margin);
     internal int[]? AlignedLines(double start,double end)
     {
         if(!complete || originals.Any(r=>r.end>start && r.start<end && (r.start<start || r.end>end)))return null;
@@ -66,7 +70,7 @@ internal sealed class VocalWhisper
     }
     internal object? Section(double start,double end,int[]? assigned)
     {
-        if(!complete)return null;
+        if(!complete || !Valid(heard,null))return null;
         var indices=new List<int>();var segments=new List<Row>();
         for(int i=0;i<originals.Length;i++){
             var row=originals[i];

@@ -2,4 +2,5 @@
   <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
   <ItemGroup><InternalsVisibleTo Include="TheoriaCast.Music.Tests" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="vocal-explanatory-rules.json" /></ItemGroup>
+  <ItemGroup><PackageReference Include="Lucene.Net.Analysis.Kuromoji" Version="[4.8.0-beta00017]" /></ItemGroup>
 </Project>

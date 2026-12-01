@@ -31,3 +31,8 @@ YuE2のノードマニフェストで `types` に `retake_section` を追加し�
 3. 「この提案を下書きに使う」で反映します。相談の後に同じ項目を自分で編集した場合は競合する項目名が表示されます。その場合は現在の下書きから相談し直せます。曲を生成するタイミングは「作曲を予約」で決めます。
 
 MCPの担当は `suggest_in_studio` の `changes` に変更した項目だけを入れます。`readings` を変更するときは、ブリーフの `draft.readings` にある既存の読みを含め、採用後に使う辞書全体を返します。
+## 譜面診断の呼び出し方
+
+保存したテイクの譜面・歌詞・尺を調べるには `GET /tracks/{id}/diagnosis` を使います。作曲前の下書きは `POST /composition/diagnose`、MCP は `diagnose_vocal_take` で同じ実測値を取得できます。歌詞の読みを解決できない行と、音声時刻を譜面に対応づけられない区間は密度が `null` になります。全曲の値は別に計算します。密度には試聴で確定した警告閾値がなく、解析できた譜面の状態は `uncalibrated` です。
+
+波形上で歌詞のブロックを選ぶときや、声部混入・説明調・Whisperとの違いを確認するときは、GETに `?extended=true`、POSTのJSONに `"extended": true`、MCPには `input.extended=true` を付けます。ブロック編集にはこの拡張応答の `input_sha256`（`meta` 内）とブロックIDを使います。Atelierの曲棚、波形編集、歌詞相談では画面が自動的に指定します。

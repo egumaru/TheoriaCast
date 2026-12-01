@@ -3,10 +3,15 @@ using System.Text.RegularExpressions;
 
 namespace TheoriaCast.Music;
 
-internal sealed record VocalConflict(string kind,string source,object expected,object actual,string? suggested_fix=null);
+internal sealed record VocalConflict(string kind,string source,object expected,object actual,string? suggested_fix=null,double? declared_seconds=null);
 internal static class VocalScoreChecks
 {
-    private const string SecondsPattern=@"(?i)(?<![\d.])(?:approximately\s+|about\s+|約\s*)?(\d+(?:\.\d+)?)\s*(?:seconds?\b|secs?\b|秒)";
+    private const string Number=@"\d+(?:\.\d+)?";
+    private const string Seconds=@"\s*(?:seconds?\b|secs?\b|秒)";
+    private const string SecondsPattern=@"(?i)(?<![\d.])(?:approximately\s+|about\s+|約\s*)?(?:(?<minutes>"+Number+
+        @")\s*(?:minutes?\b|mins?\b|分)(?:\s*(?<seconds>"+Number+")"+Seconds+@")?|(?<seconds>"+Number+")"+Seconds+")";
+    private const string Part=@"(?:silence|rest|intro|outro|break|pause|fade(?:[\s-]+(?:out|in))?|delay)\b";
+    private const string JapanesePart=@"(?:休符|無音|余韻|間奏|前奏|後奏|イントロ|アウトロ|ブレイク|フェード(?:イン|アウト)?|サビ)";
     private static int Pitch(string note,bool minor){
         int value=char.ToUpperInvariant(note[0]) switch{'C'=>0,'D'=>2,'E'=>4,'F'=>5,'G'=>7,'A'=>9,_=>11};
         if(note.Length>1)value+=note[1] is '#' or '♯'?1:-1;
@@ -22,10 +27,11 @@ internal static class VocalScoreChecks
         foreach(var (field,source) in new[]{("style",job.style),("prompt_md",job.prompt_md??"")}){
             string revised=Regex.Replace(source,SecondsPattern,m=>{
                 string before=source[..m.Index], after=source[(m.Index+m.Length)..];
-                if(Regex.IsMatch(after,@"(?i)^\s*(?:(?:of\s+)?(?:silence|rest|intro|outro|break|pause|fade|delay)\b|の?(?:休符|無音|余韻|間奏|イントロ))") ||
-                    Regex.IsMatch(before,@"(?i)(?:silence|pause|fade|rest|intro|outro|break|delay)\s*(?:for\s+|of\s+|[:=]\s*)?$"))return m.Value;
-                if(Math.Abs(double.Parse(m.Groups[1].Value,CultureInfo.InvariantCulture)-job.seconds)<=.5)return m.Value;
-                flags.Add(new("style_duration_conflict",field,job.seconds,m.Value,"remove_duration_text"));
+                if(Regex.IsMatch(after,@"(?i)^\s*(?:(?:(?:of|long)\s+)?"+Part+"|の?"+JapanesePart+")") ||
+                    Regex.IsMatch(before,@"(?i)(?:\b"+Part+@"(?:\s+(?:for|of|over|the|last|first))*|"+JapanesePart+
+                        @"(?:の長さ|の尺|は|を|に|前に|後に)?)\s*[:=：]?\s*$"))return m.Value;
+                double Value(string name)=>m.Groups[name].Success?double.Parse(m.Groups[name].Value,CultureInfo.InvariantCulture):0;
+                flags.Add(new("style_duration_conflict",field,job.seconds,m.Value,"remove_duration_text",60*Value("minutes")+Value("seconds")));
                 return "";
             });
             if(revised!=source)changes[field]=Regex.Replace(revised,@"(,\s*){2,}",", ").Trim(' ',',');

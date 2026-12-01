@@ -61,7 +61,7 @@
       if(!entry.isIntersecting)continue;
       const card=entry.target;shelfObserver.unobserve(card);
       const id=card.dataset.vocalTrack;
-      api("/tracks/"+encodeURIComponent(id)+"/diagnosis").then(report=>{
+      api("/tracks/"+encodeURIComponent(id)+"/diagnosis?extended=true").then(report=>{
         if(!card.isConnected || !report.summary || report.parse_status!=="ok")return;
         const panel=el("details"),summary=el("summary",t("譜面診断","Score diagnosis"));
         panel.className="track-vocal-diagnosis";summary.append(measurements(report));panel.append(summary);
@@ -85,7 +85,7 @@
     run.disabled=true;
     try{
       const spec=window.compositionSpec(),track=window.compositionSourceTrack;
-      const report=await api("/composition/diagnose","POST",{job:spec,track_id:track});
+      const report=await api("/composition/diagnose","POST",{job:spec,track_id:track,extended:true});
       if(revision!==generation)return;
       display(result,report);
       if(!report.summary)return;
