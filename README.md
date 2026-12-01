@@ -23,9 +23,9 @@ The shared C# data contracts for Unity and .NET are available as **org.theoriaca
 
 ### Build and test
 
-Download `TheoriaCast-Atelier-0.2.5-preview.1.zip` from [the preview release](https://github.com/Egumaru/TheoriaCast/releases/tag/atelier-v0.2.5-preview.1) and extract it. The archive includes all 13 pinned AIKernel packages in `vendor/nuget`. For a Git checkout, copy that folder from the same release. Keep the root `NuGet.Config` alongside the two solutions. Other dependencies use nuget.org. Use the SDK version in `global.json`.
+Music restores all dependencies from nuget.org using the SDK specified in `global.json`. To build Visual as well, extract the `vendor/nuget` folder from `TheoriaCast-Atelier-0.2.5-preview.1.zip` into the checkout. Visual uses those 13 frozen AIKernel packages. [Preview archive](https://github.com/Egumaru/TheoriaCast/releases/tag/atelier-v0.2.5-preview.1)
 
-先行版ZIPを展開し、ルートで以下を実行します。AIKernelの依存13点は同梱のローカルフィードから復元されます。起動方法は[音のアトリエ](src/TheoriaCast.Music/README.md)と[素材のアトリエ](src/TheoriaCast.Visual/README.md)の各ガイドに記載しています。
+音のアトリエは、リポジトリのルートで以下の Music 用コマンドを実行すると、AIKernel を含む全依存を nuget.org から復元できます。素材のアトリエもビルドする場合は、上記の先行版 ZIP から `vendor/nuget` を配置して Visual 用コマンドを実行します。起動手順は各ガイドを参照してください。[音のアトリエ](src/TheoriaCast.Music/README.md)・[素材のアトリエ](src/TheoriaCast.Visual/README.md)
 
 ```sh
 dotnet restore TheoriaCast.Music.slnx

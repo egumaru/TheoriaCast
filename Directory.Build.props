@@ -15,4 +15,7 @@
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'TheoriaCast.Music.Api'">
     <Version>0.2.5</Version>
   </PropertyGroup>
+  <PropertyGroup Condition="$(MSBuildProjectName.StartsWith('TheoriaCast.Visual')) and '$(RestoreConfigFile)' == ''">
+    <RestoreConfigFile>$(MSBuildThisFileDirectory)vendor/NuGet.Visual.Config</RestoreConfigFile>
+  </PropertyGroup>
 </Project>
