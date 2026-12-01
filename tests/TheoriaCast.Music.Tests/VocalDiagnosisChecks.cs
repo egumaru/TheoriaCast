@@ -29,12 +29,17 @@ internal static class VocalDiagnosisChecks
         Require(verse.GetProperty("mora_count").GetInt32()==5 && verse.GetProperty("density_ratio").GetDouble()==5d/7,"Kana density");
         string accidental=Header+Intro+"% verse\nV: Vocal\n^F16-|F8=F8|\nV: Ins\nZ2|\n";
         Require(Run(accidental).GetProperty("summary").GetProperty("total_capacity").GetInt32()==3,"Cross-bar accidental tie");
-        foreach(var bad in new[]{score.Replace("d8-d8-","d8-e8-"),score.Replace("b16|","b8|"),
-            score.Replace("b16|","|:b16:|"),score.Replace("b16|","(3b16|"),score.Replace("b16|","[bd]16|"),
-            score.Replace("Z5","Z4"),score.Replace("Z5","Z999999999"),score.Replace("b16|","b16-|")})
+        foreach(var (bad,reason) in new[]{
+            (score.Replace("d8-d8-","d8-e8-"),"Tie changes pitch"),(score.Replace("b16|","b8|"),"Incomplete bar"),
+            (score.Replace("b16|","|:b16:|"),"Repeat bars"),(score.Replace("b16|","(3b16|"),"Unsupported ABC token at (3"),
+            (score.Replace("b16|","[bd]16|"),"Unsupported ABC token at [bd]"),(score.Replace("Z5","Z4"),"Missing or unequal voice lengths"),
+            (score.Replace("Z5","Z999999999"),"Too many bars"),(score.Replace("b16|","b16-|"),"Unfinished tie"),
+            (score.Replace("b16|","{a}b16|"),"Unsupported ABC token at {a}"),(score.Replace("b16|","(b8b8)|"),"Unsupported ABC token at (b8"),
+            (score+"w:words","Unsupported inline field: w:")})
         {
             var result=Run(bad);
-            Require(result.GetProperty("parse_status").GetString()=="unparseable" && result.GetProperty("summary").ValueKind==JsonValueKind.Null,"Fail closed: "+bad);
+            Require(result.GetProperty("parse_status").GetString()=="unparseable" && result.GetProperty("summary").ValueKind==JsonValueKind.Null &&
+                result.GetProperty("reason").GetString()!.Contains(reason),"Expected rejection: "+reason);
         }
         Require(VocalDiagnosis.Mora("キャット、コーヒー",new Dictionary<string,string>())==7,"Yoon, sokuon, long vowels");
         Require(VocalDiagnosis.Mora("きょう未知",new Dictionary<string,string>())==4,"Dictionary readings for ordinary kanji");
@@ -62,6 +67,23 @@ internal static class VocalDiagnosisChecks
         Require(durationFlags.Length==1 && (double)durationFlags[0]!["declared_seconds"]! ==162 &&
             (string?)durations["suggested_changes"]!["prompt_md"]=="" && durations["suggested_changes"]!["style"]==null,
             "Whole-song duplicate removed as one value, arrangement durations preserved");
+        const string notation="4分音符で刻む、8分の6拍子、2分音符、16分の刻み、4分の3拍子、8分休符、16分刻み";
+        foreach(string field in new[]{"style","prompt_md"}){
+            foreach(var (suffix,seconds) in new (string,double?)[]{
+                ("",null),("、約2分",null),("、4分の1",null),(", 約2分42秒",162),(", 2分間",120),
+                (", 2分間30秒",150),(", ２分４２秒",162),(", １．５分間",90),
+                (", 2 minutes",120),(", 2 minutes 42 seconds",162),(", 45秒",45)}){
+                string input=notation+suffix;
+                var spec=job with{style=field=="style"?input:"",prompt_md=field=="prompt_md"?input:""};
+                var report=VocalDiagnosis.Analyze(spec,score,"provided");
+                var conflicts=report["summary"]!["conflicts"]!.AsArray().Where(f=>(string?)f!["kind"]=="style_duration_conflict").ToArray();
+                if(seconds.HasValue){
+                    Require(conflicts.Length==1 && (string?)conflicts[0]!["source"]==field &&
+                        (double?)conflicts[0]!["declared_seconds"]==seconds && (string?)report["suggested_changes"]![field]==notation,
+                        "Remove only the explicit duration from "+field+": "+input);
+                }else Require(conflicts.Length==0 && report["suggested_changes"]![field]==null,"Preserve notation and bare minutes in "+field+": "+input);
+            }
+        }
         var equal=VocalDiagnosis.Analyze(job with{seconds=162,style="approximately 162 seconds"},Header+
             "% verse\nV: Vocal\nZ81|\nV: Ins\nZ81|","provided");
         Require((double)equal["summary"]!["score_seconds"]! ==162 && (string?)equal["summary"]!["conflicts"]![0]!["kind"]=="style_duration_conflict" &&

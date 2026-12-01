@@ -1,12 +1,15 @@
 """Exercise default/extended take diagnosis on an isolated shelf, optionally replaying archived inputs."""
 import argparse
+from collections import Counter
 from contextlib import closing
+from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
 import shutil
 import sqlite3
 import tempfile
+import urllib.error
 import urllib.request
 import wave
 
@@ -63,6 +66,21 @@ def fixture(folder, material):
                 generation=dict(take=dict(arguments=dict(style="Japanese vocals, approximately 9 seconds, clean ending"))))
 
 
+def stage1_fields(report):
+    """Compare every shared field, including future fields, except the response-specific digest."""
+    common = deepcopy(report)
+    del common["meta"]["input_sha256"]
+    for key in ("vocal_bleeds", "explanatory_flags", "audit_findings", "lyric_blocks", "markers", "bar_seconds", "unplaced_lines"):
+        common.pop(key, None)
+    if common["summary"] is not None:
+        del common["summary"]["vocal_bleed_count"]
+    for section in common["sections"]:
+        del section["explanatory_flags"], section["audit_findings"]
+        for phrase in section["phrases"]:
+            del phrase["audit_findings"]
+    return common
+
+
 def verify(dotnet, dll, rows):
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
@@ -88,6 +106,7 @@ def verify(dotnet, dll, rows):
                 ident = row["track"]["id"]
                 path = "/tracks/" + ident + "/diagnosis"
                 core, extra = request(path), request(path + "?extended=true")
+                assert stage1_fields(core) == stage1_fields(extra), f"GET changed Stage 1 fields: {row['label']}"
                 assert core["meta"]["track_id"] == ident and core["meta"]["mode"] == "post_generation_take"
                 assert core["audit_findings"] is None and core["vocal_bleeds"] == core["explanatory_flags"] == []
                 assert "markers" not in core and "lyric_blocks" not in core
@@ -99,9 +118,29 @@ def verify(dotnet, dll, rows):
                     assert core["meta"]["score_source"] == source and core["summary"]["conflicts"] == []
                     assert core["summary"]["worker_requested_model_seconds"] == 9
                     assert extra["vocal_bleeds"] and extra["explanatory_flags"] and extra["audit_findings"]
+                    draft = dict(track_id=ident, section_lines=[[0]],
+                                 job=dict(row["job"]["spec"], prompt_md="4分音符で刻む, 約2分42秒"))
+                    plain = request("/composition/diagnose", draft)
+                    extended = request("/composition/diagnose", dict(draft, extended=True))
+                    assert plain["summary"]["conflicts"] and plain["sections"][0]["density_ratio"] is not None
+                    assert plain["suggested_changes"]["prompt_md"] == "4分音符で刻む"
+                    assert stage1_fields(plain) == stage1_fields(extended), "POST changed Stage 1 fields"
+                    try:
+                        request("/composition/diagnose-blocks", dict(track_id=ident, input_sha256=core["meta"]["input_sha256"], blocks=[]))
+                    except urllib.error.HTTPError as error:
+                        assert error.code == 409 and "extended=true" in json.load(error)["error"]
+                    else:
+                        raise AssertionError("Block measurement accepted the default response digest")
                     override = request("/composition/diagnose", dict(track_id=ident, score_abc="bad"))
                     assert override["meta"]["score_source"] == "provided" and override["parse_status"] == "unparseable"
                 else:
+                    spec = row["job"]["spec"]
+                    if spec["type"] == "retake_section":
+                        spec = row["track"]["provenance"].get("generation") or spec
+                    for conflict in (core["summary"] or {}).get("conflicts", []):
+                        if conflict["kind"] == "style_duration_conflict":
+                            assert conflict["source"] in ("style", "prompt_md")
+                            assert conflict["actual"] in (spec.get(conflict["source"]) or ""), "Duration flag lacks authored text"
                     results.append((row["label"], core, extra))
             assert snapshot(data) == before, "Diagnosis changed shelf data, review state, audio or materials"
             return results
@@ -112,9 +151,14 @@ if __name__ == "__main__":
     parser.add_argument("--dotnet", required=True)
     parser.add_argument("--api-dll", type=Path, required=True)
     parser.add_argument("--rows", type=Path, help="Private JSON array of archived track, job, generation and score inputs")
+    parser.add_argument("--expect-counts", type=Path, help="Compare archived parse_status counts and the number with a non-null overall_density_ratio to this JSON")
     parser.add_argument("--output", type=Path, help="Private JSON results, including lyrics")
     args = parser.parse_args()
     results = verify(args.dotnet, args.api_dll.resolve(), json.loads(args.rows.read_bytes()) if args.rows else [])
+    if args.expect_counts:
+        counts = dict(parse_status=dict(Counter(core["parse_status"] for _, core, _ in results)),
+                      measured=sum((core["summary"] or {}).get("overall_density_ratio") is not None for _, core, _ in results))
+        assert counts == json.loads(args.expect_counts.read_bytes()), f"Unexpected archived take counts: {counts}"
     if args.output:
         args.output.write_text(json.dumps(results, ensure_ascii=False), encoding="utf-8")
-    print(f"PASS: take routes, explicit extensions, source precedence, read-only DB and file hashes; {len(results)} archived takes")
+    print(f"PASS: default/extended Stage 1 parity, take routes, source precedence, read-only DB and file hashes; {len(results)} archived takes")

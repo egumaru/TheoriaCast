@@ -10,7 +10,7 @@ public sealed partial class MusicStore
         var track=GetTrack(input.track_id);
         var diagnosis=Diagnose(new(track_id:input.track_id,singing_audit:input.singing_audit,extended:true));
         if((string?)diagnosis["meta"]?["input_sha256"]!=input.input_sha256)
-            throw new InvalidOperationException("診断が更新されました。ブロックを読み直してください。");
+            throw new InvalidOperationException("最新の拡張診断（extended=true）を取得し、その input_sha256 とブロックIDで再試行してください。");
         if(diagnosis["lyric_blocks"]==null)throw new ArgumentException("対応づけできた歌詞ブロックがありません。");
         var job=track.provenance["generation"]?.Deserialize<JobSpec>()??throw new ArgumentException("歌の生成条件がありません。");
         string path=Path.Combine(Path.GetDirectoryName(track.file_path)!,"score.abc");
