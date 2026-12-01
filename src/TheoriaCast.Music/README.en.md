@@ -6,6 +6,8 @@ Queue background music and songs for TheoriaCast, audition takes and edit them i
 
 ## Install the two applications
 
+Version 0.2.5 can compare lyrics and score length in a draft or a saved take. In the waveform editor, select one or more lyric blocks, edit their text and queue a new take on a YuE2 worker. The Japanese guides include the API and MCP calls. [Score diagnosis](api-guide/vocal-diagnosis.md) · [Waveform retakes and worker setup](api-guide/vocal-retakes.md)
+
 [GPU setup guide, engine.json fields and templates](https://theoriacast.online/en/install/api/)
 
 1. On the Music GitHub Release, choose **TheoriaCast.Music.Api** for the GPU server and **TheoriaCast.Music.Atelier** for the browser computer. Each is available separately for Windows x64 (ZIP) and Linux x64 (tar.gz). Extract each archive into its own folder. The .NET runtime is included. You can verify each archive against the release’s SHA256SUMS.

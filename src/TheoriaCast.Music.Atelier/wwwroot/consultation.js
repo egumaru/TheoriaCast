@@ -73,7 +73,7 @@
       const label = el("label", window.musicText("Codex に渡す依頼文"));
       const copy = el("textarea");
       copy.readOnly = true;
-      copy.value = record.diagnosis?task+"\nretune_vocal_recipe (consultation_id="+record.id+")":task;
+      copy.value = task;
       label.append(copy);
       preview.append(label);
       control(window.musicText("依頼文をコピー"), async () => {
@@ -93,15 +93,6 @@
         row.append(el("summary", fields[key]), el("p", window.musicText("相談時　")),el("pre",describe(key,record.draft[key])),
           el("p", window.musicText("提案　")),el("pre",describe(key,value)));
         preview.append(row);
-      }
-      if(record.diagnosis && changes.length){
-        const measured=el("details"),content=el("div");
-        measured.append(el("summary",window.musicText("提案後の音数・モーラ密度")),content);
-        preview.append(measured);
-        const revised={...record.draft,...Object.fromEntries(changes)};
-        api("/composition/diagnose","POST",{draft:revised,extended:true}).then(report=>{
-          if(current?.id===record.id && measured.isConnected)window.renderVocalDiagnosis?.(content,report);
-        }).catch(e=>{content.textContent=e.message;});
       }
       control(changes.length ? window.musicText("この提案を下書きに使う") : window.musicText("確認した"), async () => {
         const values = draft();
@@ -134,22 +125,17 @@
       if (requestId === id && current?.status !== record.status) show(record);
     } catch (e) { if (requestId === id) status.textContent = e.message; }
   }
-  async function ask(diagnose=false,track=null) {
+  async function ask() {
     if (waiting) return;
     question.inert = waiting = true;
     try {
-      const result = await api("/studio/requests", "POST", {question:question.elements.question.value, draft:draft(), replaces:requestId,diagnose_vocals:diagnose,track_id:track});
+      const result = await api("/studio/requests", "POST", {question:question.elements.question.value, draft:draft(), replaces:requestId});
       requestId = result.id;
       remember();
       show(result);
     } catch (e) { status.textContent = e.message; } finally { question.inert = waiting = false; }
   }
   question.onsubmit=e=>{e.preventDefault();return ask();};
-  window.askVocalRetune=track=>{
-    help.open=true;
-    question.elements.question.value=window.musicText("診断の音数予算と歌唱監査を参照し、歌詞と読みの変更案を返してください。");
-    return ask(true,track);
-  };
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey));
     if (saved) {

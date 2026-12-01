@@ -47,51 +47,6 @@ class CodexClient:
         self.process.wait(timeout=15)
 
 
-def check_vocal_retune(page, codex):
-    from playwright.sync_api import expect
-    jobs_before = [job["id"] for job in codex.tool("list_jobs")]
-    score = "M:4/4\nL:1/4\nQ:1/4=120\nK:C\n% verse\nV: Vocal\nCDEF|\nV: Ins\nZ|\n"
-    original = "[Verse]\nあさ\nゆめ"
-    suggestion = {"lyrics":"[Verse]\n朝\n夢", "readings":{"朝":"あさ","夢":"ゆめ"}, "score_abc":score.replace("CDEF","DEFG")}
-    page.locator("[data-page=compose]").click()
-    form = page.locator("#composeForm")
-    form.locator("input[value=generate_vocal]").check()
-    if not page.locator("#materials").evaluate("e => e.open"):
-        page.locator("#materials summary").click()
-    form.locator("[name=score_abc]").fill(score)
-    form.locator("[name=reading_rules]").fill("朝 → あさ")
-    form.locator("[name=lyrics]").fill(original)
-    form.locator("[name=prompt_md]").fill("")
-    page.locator("#checkVocalScore").click()
-    with page.expect_response(lambda r:r.url.endswith("/studio/requests") and r.request.method=="POST") as reply:
-        page.get_by_text("この診断で歌詞を相談",exact=True).click()
-    request = reply.value.json()
-    brief = codex.tool("retune_vocal_recipe",consultation_id=request["id"])
-    assert brief["draft"]["lyrics"] == original and brief["draft"]["readings"] == {"朝":"あさ"}
-    assert brief["input_sha256"] == request["diagnosis"]["meta"]["input_sha256"]
-    assert brief["sections"][0]["phrases"][0]["subphrase_attacks"] == [4]
-    assert codex.tool("retune_vocal_recipe",consultation_id=request["id"]) == brief
-    codex.tool("suggest_in_studio",id=request["id"],reply="読みと旋律の変更案です。",changes=suggestion)
-    preview = page.locator("#studioPreview")
-    expect(preview.locator("pre").filter(has_text=suggestion["lyrics"])).to_be_visible()
-    preview.get_by_text("提案後の音数・モーラ密度",exact=True).click()
-    expect(preview.locator(".vocal-measurements")).to_contain_text("密度 1（未較正）")
-    expect(form.locator("[name=score_abc]")).to_have_value(score)
-    form.locator("[name=lyrics]").fill("手元で変更")
-    apply = preview.get_by_text("この提案を下書きに使う",exact=True)
-    apply.click()
-    expect(page.locator("#studioStatus")).to_contain_text("相談の後で編集")
-    assert codex.tool("get_studio_request",id=request["id"])["status"] == "suggested"
-    form.locator("[name=lyrics]").fill(original)
-    apply.click()
-    expect(form.locator("[name=score_abc]")).to_have_value(suggestion["score_abc"])
-    expect(form.locator("[name=lyrics]")).to_have_value(suggestion["lyrics"])
-    expect(form.locator("[name=reading_rules]")).to_have_value("朝 → あさ\n夢 → ゆめ")
-    assert codex.tool("get_studio_request",id=request["id"])["status"] == "applied"
-    assert [job["id"] for job in codex.tool("list_jobs")] == jobs_before
-    print("PASS: retained brief, MCP suggestion, multiline diff, recalculation, conflict and explicit adoption",flush=True)
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("url")

@@ -157,14 +157,6 @@ internal static class VocalDiagnosisChecks
         var unknown=JsonSerializer.SerializeToElement(mcp.DiagnoseVocalTake(new(job:job)));
         Require(unknown.GetProperty("sections")[1].GetProperty("density_ratio").ValueKind==JsonValueKind.Null,"No invented lyric allocation");
         Require(!store.Jobs().Any(),"Diagnostic created a job");
-        var stored=store.Ask(new("歌詞を調整",new(kind:"generate_vocal",lyrics:"きょう",seconds:16,score_abc:score),diagnose_vocals:true));
-        var brief=JsonSerializer.SerializeToElement(mcp.RetuneVocalRecipe(consultation_id:stored.id));
-        Require(brief.GetProperty("draft").GetProperty("score_abc").GetString()==score &&
-            brief.GetProperty("input_sha256").GetString()==(string?)stored.diagnosis!["meta"]!["input_sha256"] &&
-            brief.GetProperty("subphrase_tolerance").ValueKind==JsonValueKind.Null,"Retune brief pins the author's input and leaves tolerance uncalibrated");
-        Require(brief.GetProperty("sections").GetArrayLength()==2 && store.ConsultationById(stored.id).status=="waiting","Read-only consultation brief");
-        var proposed=mcp.SuggestInStudio(stored.id,"読みを提案",new(lyrics:"今日",readings:new(){{"今日","きょう"}},score_abc:score));
-        Require(proposed.status=="suggested" && proposed.draft.lyrics=="きょう" && store.Decide(stored.id,"applied").changes!.lyrics=="今日","Author accepts suggested lyrics and readings");
         var identity=new RequestIdentity("client",new HashSet<string>{"client"});
         var command=new VocalDiagnosisRequest(job:job,section_lines:[[],[0,1]]);
         var rpc=await mcp.CallAsync("diagnose_vocal_take",JsonSerializer.SerializeToElement(new{input=command}),identity,default);

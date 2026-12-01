@@ -68,6 +68,12 @@ def notices(app_dir, project, packages):
                 files.append(target.relative_to(app_dir).as_posix())
             if lic.get("type") == "file" and not files:
                 raise ValueError("Missing bundled license: " + key)
+            if name == "Lucene.Net.Analysis.Kuromoji":
+                # Lucene 4.8.1 META-INF/NOTICE.txt includes the IPADIC dictionary terms.
+                notice = "Kuromoji-IPADIC-NOTICE.txt"
+                target = notice_dir / name / notice
+                shutil.copyfile(MUSIC / "licenses" / notice, target)
+                files.append(target.relative_to(app_dir).as_posix())
             if lic.get("type") == "expression":
                 if lic.text == "Apache-2.0":
                     files.append("LICENSE")
@@ -99,6 +105,11 @@ def include_materials(app_dir, project):
         for name in ("configure.py", "legacy-idle.ps1", "receipt.py", "reference_generators.py",
                      "render.py", "screening.py", "singing.py", "vocal_block_retake.py", "separate_stems.py"):
             shutil.copyfile(MUSIC / "worker" / name, app_dir / "worker" / name)
+    else:
+        guide = app_dir / "api-guide"
+        guide.mkdir()
+        for name in ("vocal-diagnosis.md", "vocal-retakes.md", "vocal-lyric-blocks.png"):
+            shutil.copyfile(MUSIC / "api-guide" / name, guide / name)
 
 
 def archive_app(app_dir, dest, project, rid):

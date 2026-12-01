@@ -2,7 +2,9 @@
 
 [English](README.en.md) · [公式サイト](https://theoriacast.online/) · [GitHub Releases](https://github.com/egumaru/TheoriaCast/releases)
 
-歌のABC譜、モーラ密度、指定尺を検査するAPIとMCP操作は [歌の譜面を診断する](api-guide/vocal-diagnosis.md) を参照してください。
+0.2.5では、作曲前の下書きや曲棚のテイクで、歌詞に対する音数と譜面の長さを確認できます。[歌の譜面を診断する](api-guide/vocal-diagnosis.md)
+
+歌い直したい箇所は「曲を直す」の波形で選びます。複数の歌詞ブロックを編集して新しいテイクにまとめられます。YuE2ワーカーの設定とMCPからの操作は[波形で歌詞を直して歌い直す](api-guide/vocal-retakes.md)を参照してください。
 
 TheoriaCast の配信に使う BGM と歌を作る付属ツールです。GPU 機で作曲エンジンと API を起動し、利用端末の Atelier に接続ファイルを読み込みます。GPU 機は手元の PC、LAN 内の別の PC、クラウドの GPU サーバーのいずれでも利用できます。API と Atelier を同一の PC で使うこともできます。
 

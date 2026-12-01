@@ -111,7 +111,6 @@
           form.dispatchEvent(new Event("input",{bubbles:true}));
         });result.append(details);
       }
-      button(result,t("この診断で歌詞を相談","Ask for a lyric revision"),()=>window.askVocalRetune(track));
     }catch(e){if(revision===generation)result.textContent=e.message;}finally{run.disabled=false;}
   };
 })();

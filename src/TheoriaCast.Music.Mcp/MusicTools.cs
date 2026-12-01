@@ -11,18 +11,6 @@ public sealed class MusicTools : IMcpToolProvider
     private readonly IMusicLibrary store;
     [DisplayName("diagnose_vocal_take"), Description("Read-only Stage 1 score diagnosis. Supply track_id or draft. Set input.extended=true for vocal bleed, wording flags, recorded Whisper differences, markers and editable blocks.")]
     public object DiagnoseVocalTake(VocalDiagnosisRequest input)=>store.DiagnoseVocalTake(input);
-    [DisplayName("retune_vocal_recipe"),Description("Prepare a read-only lyric-revision brief from a diagnostic or an Atelier consultation. Pass either input or consultation_id. Return proposed fields with suggest_in_studio for author approval.")]
-    public object RetuneVocalRecipe(VocalDiagnosisRequest? input=null,string? consultation_id=null)
-    {
-        if((input==null)==(consultation_id==null))throw new ArgumentException("Specify one input or consultation_id.");
-        if(consultation_id!=null){
-            var consultation=store.ConsultationById(consultation_id);
-            var saved=consultation.diagnosis??throw new ArgumentException("The consultation has no saved diagnosis.");
-            return RetuneBrief.From(saved,consultation_id,consultation.draft);
-        }
-        var report=JsonSerializer.SerializeToNode(store.DiagnoseVocalTake(input! with{extended=true}))!.AsObject();
-        return RetuneBrief.From(report,null,input!.draft);
-    }
     [DisplayName("measure_vocal_blocks"),Description("Preview edited lyric blocks without generating audio. Use the track ID, digest and block IDs from diagnose_vocal_take with input.extended=true.")]
     public object MeasureVocalBlocks(VocalBlockRequest input)=>store.MeasureVocalBlocks(input);
     [DisplayName("retake_vocal_blocks"),Description("Explicitly queue one new YuE2 vocal-only retake of the selected blocks, using the input digest from diagnosis. Call only after the author chooses the blocks and requests generation.")]

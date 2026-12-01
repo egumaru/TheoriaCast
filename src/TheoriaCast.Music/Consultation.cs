@@ -17,8 +17,7 @@ public record DraftFields(string? kind = null, string? theme = null, string? lyr
     }
 }
 
-public record StudioQuestion(string question, DraftFields draft, string? replaces = null,
-    bool diagnose_vocals=false,string? track_id=null);
+public record StudioQuestion(string question, DraftFields draft, string? replaces = null);
 public record StudioDecision(string decision);
 public record Consultation(string id, string status, string question, DraftFields draft,
-    string? reply, DraftFields? changes, string created,System.Text.Json.Nodes.JsonObject? diagnosis=null);
+    string? reply, DraftFields? changes, string created);
