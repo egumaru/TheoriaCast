@@ -23,3 +23,11 @@ YuE2のノードマニフェストで `types` に `retake_section` を追加し�
 - テイク診断は `GET /tracks/{id}/diagnosis` または `diagnose_vocal_take`。既存の時刻付き監査ファイル `歌唱監査.json`、`singing_audit.json` または来歴の最終監査結果を読みます。外部保存の監査はテイク指定とともに `singing_audit` として渡せます。
 - 編集中の計測は `POST /composition/diagnose-blocks` または `measure_vocal_blocks`。実行は `POST /tracks/{id}/section-retake` または `retake_vocal_blocks`。どちらも診断の `meta.input_sha256` とブロックIDを使い、`blocks` に `id, start_bar, end_bar, lyrics` を渡します。小節番号は1始まりで終了小節を含みます。
 - 作曲画面の「歌詞と譜面を診断」では、スコアの声部修正やユーザーが入力した競合する尺の削除を、差分を開いて採用できます。「この診断で歌詞を相談」で作った依頼は、担当が `retune_vocal_recipe(consultation_id)` を読み、`suggest_in_studio` で歌詞・readings・score_abc等の提案を返します。
+
+### 歌詞のリチューンを依頼する
+
+1. 「この診断で歌詞を相談」を選び、表示された依頼文を普段使うCodexまたはClaude Codeに渡します。担当には、相談時点の下書き、原詞と読み、譜面で数えたフレーズ別の発音数、見直し候補が届きます。
+2. 返事が来たら、変更された項目の「相談時」と「提案」を行ごとに見比べます。「提案後の音数・モーラ密度」を開くと、変更案で計測し直した値を確認できます。
+3. 「この提案を下書きに使う」で反映します。相談の後に同じ項目を自分で編集した場合は競合する項目名が表示されます。その場合は現在の下書きから相談し直せます。曲を生成するタイミングは「作曲を予約」で決めます。
+
+MCPの担当は `suggest_in_studio` の `changes` に変更した項目だけを入れます。`readings` を変更するときは、ブリーフの `draft.readings` にある既存の読みを含め、採用後に使う辞書全体を返します。

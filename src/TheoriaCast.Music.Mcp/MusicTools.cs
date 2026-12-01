@@ -15,9 +15,13 @@ public sealed class MusicTools : IMcpToolProvider
     public object RetuneVocalRecipe(VocalDiagnosisRequest? input=null,string? consultation_id=null)
     {
         if((input==null)==(consultation_id==null))throw new ArgumentException("Specify one input or consultation_id.");
-        var report=consultation_id!=null?store.ConsultationById(consultation_id).diagnosis:
-            System.Text.Json.JsonSerializer.SerializeToNode(store.DiagnoseVocalTake(input!))?.AsObject();
-        return RetuneBrief.From(report??throw new ArgumentException("The consultation has no saved diagnosis."),consultation_id);
+        if(consultation_id!=null){
+            var consultation=store.ConsultationById(consultation_id);
+            var saved=consultation.diagnosis??throw new ArgumentException("The consultation has no saved diagnosis.");
+            return RetuneBrief.From(saved,consultation_id,consultation.draft);
+        }
+        var report=JsonSerializer.SerializeToNode(store.DiagnoseVocalTake(input!))!.AsObject();
+        return RetuneBrief.From(report,null,input!.draft);
     }
     [DisplayName("measure_vocal_blocks"),Description("Preview edited lyric blocks without generating audio. Use the track ID, digest and block IDs from diagnose_vocal_take.")]
     public object MeasureVocalBlocks(VocalBlockRequest input)=>store.MeasureVocalBlocks(input);

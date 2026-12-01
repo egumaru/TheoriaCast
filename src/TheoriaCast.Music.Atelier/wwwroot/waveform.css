@@ -14,7 +14,7 @@
 .lyric-gap {text-align:center;font-size:.8rem;color:#44594b;padding-top:.5rem}
 #blockEditor label {margin:.5rem 0}
 #waveDiagnosis,#vocalResult {overflow-x:auto}
-#waveDiagnosis pre,#vocalResult pre,#unplacedLyrics {white-space:pre-wrap;overflow-wrap:anywhere;max-height:18rem;overflow:auto}
+#waveDiagnosis pre,#vocalResult pre,#studioPreview pre,#unplacedLyrics {white-space:pre-wrap;overflow-wrap:anywhere;max-height:18rem;overflow:auto}
 #connections { max-width: 54rem; margin: 0 auto 1rem; }
 .wave-editor {
   display: grid; gap: .85rem; min-width: 0; border: 1px solid #bdc8ba;

@@ -12,7 +12,7 @@ import time
 import urllib.error
 import urllib.request
 
-from studio_check import CodexClient
+from studio_check import CodexClient, check_vocal_retune
 
 
 @contextmanager
@@ -101,6 +101,7 @@ def exercise(url, descriptor, libraries, node):
         page.get_by_text("この提案を下書きに使う",exact=True).click()
         expect(page.locator("[name=instruments]")).to_have_value("ピアノ")
         assert codex.tool("get_studio_request",id=request_id)["status"] == "applied"
+        check_vocal_retune(page,codex)
         expect(page.locator("#serverRows")).to_contain_text("接続中", timeout=30000)
         print(json.dumps({"atelier_job":gui_job["id"], "atelier_via_mcp":gui_job["state"],
                           "codex_job":saved["id"], "codex_via_atelier":saved["state"],

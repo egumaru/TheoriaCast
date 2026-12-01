@@ -53,8 +53,16 @@
     };
     preview.append(button);
   }
-  async function decide(decision) {
-    return await api("/studio/requests/" + current.id + "/decision", "POST", {decision});
+  function same(key,a,b) {
+    if(key==="readings"){
+      const left=a??{},right=b??{},keys=Object.keys(left);
+      return keys.length===Object.keys(right).length && keys.every(k=>Object.hasOwn(right,k) && left[k]===right[k]);
+    }
+    if(typeof a==="string" && typeof b==="string")return a.replace(/\r\n?/g,"\n")===b.replace(/\r\n?/g,"\n");
+    return a===b;
+  }
+  function decide(id,decision) {
+    return api("/studio/requests/" + id + "/decision", "POST", {decision});
   }
   function show(record) {
     current = record;
@@ -77,12 +85,13 @@
     } else if (record.status === "suggested") {
       status.textContent = window.musicText("Codex から提案が届きました。");
       preview.append(el("p", record.reply));
-      const changes = Object.entries(record.changes || {}).filter(([key, value]) => key in fields && value != null);
+      const changes = Object.entries(record.changes || {}).filter(([key, value]) =>
+        Object.hasOwn(fields,key) && value!=null && !same(key,record.draft[key],value));
       for (const [key, value] of changes) {
         const row = el("details");
         row.open = true;
-        row.append(el("summary", fields[key]), el("p", window.musicText("相談時　") + describe(key, record.draft[key])),
-          el("p", window.musicText("提案　") + describe(key, value)));
+        row.append(el("summary", fields[key]), el("p", window.musicText("相談時　")),el("pre",describe(key,record.draft[key])),
+          el("p", window.musicText("提案　")),el("pre",describe(key,value)));
         preview.append(row);
       }
       if(record.diagnosis && changes.length){
@@ -96,7 +105,6 @@
       }
       control(changes.length ? window.musicText("この提案を下書きに使う") : window.musicText("確認した"), async () => {
         const values = draft();
-        const same=(key,a,b)=>key==="readings"?JSON.stringify(Object.entries(a??{}).sort())===JSON.stringify(Object.entries(b??{}).sort()):a===b;
         const conflicts = changes.filter(([k,v]) => !same(k,values[k],record.draft[k]) && !same(k,values[k],v));
         if (conflicts.length) {
           status.textContent = conflicts.map(([k]) => fields[k]).join(window.musicText("、")) + window.musicText("は相談の後で編集されました。今の下書きで改めて相談できます。");
@@ -104,7 +112,7 @@
         }
         form.inert = question.inert = true;
         try {
-          const result = await decide("applied");
+          const result = await decide(record.id,"applied");
           for (const [k,v] of changes) setField(k,v);
           kindChanged();
           form.dispatchEvent(new Event("input",{bubbles:true}));
@@ -116,7 +124,7 @@
       status.textContent = record.status === "applied" ? window.musicText("提案を確認しました。下書きはこのまま編集・予約できます。") : window.musicText("相談を閉じました。");
       return;
     }
-    control(window.musicText("相談を閉じる"), async () => show(await decide("closed")));
+    control(window.musicText("相談を閉じる"), async () => show(await decide(record.id,"closed")));
   }
   async function poll() {
     if (!requestId || waiting || (current && current.status !== "waiting")) return;
