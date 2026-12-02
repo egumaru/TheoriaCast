@@ -46,12 +46,13 @@
     if (key === "style") return [...form.elements.style.options].find(o => o.value === value)?.text || value;
     return value == null || value === "" ? window.musicText("未入力") : String(value);
   }
-  function control(label, fn) {
+  function control(label, fn, available = () => true) {
     const button = el("button", label);
     button.type = "button";
+    button.disabled = !available();
     button.onclick = async () => {
       button.disabled = true;
-      try { await fn(); } catch (e) { status.textContent = e.message; } finally { button.disabled = false; }
+      try { await fn(); } catch (e) { status.textContent = e.message; } finally { button.disabled = !available(); }
     };
     preview.append(button);
     return button;
@@ -64,8 +65,21 @@
     if(typeof a==="string" && typeof b==="string")return a.replace(/\r\n?/g,"\n")===b.replace(/\r\n?/g,"\n");
     return a===b;
   }
-  function decide(id,decision,applied_fields) {
-    return api("/studio/requests/" + id + "/decision", "POST", {decision,applied_fields});
+  async function decide(id,decision,applied_fields) {
+    const path = "/studio/requests/" + id;
+    try {
+      return await api(path + "/decision", "POST", {decision,applied_fields});
+    } catch (error) {
+      const latest = await api(path).catch(() => null);
+      if (!latest || requestId !== id || latest.status === current?.status) throw error;
+      show(latest);
+      // A retry after a lost response may confirm the exact decision already submitted.
+      const recorded = latest.applied_fields ?? [];
+      const requested = applied_fields ?? [];
+      if (latest.status === decision && recorded.length === requested.length &&
+          requested.every(key => recorded.includes(key))) return latest;
+      return null;
+    }
   }
   function show(record) {
     clearTimeout(measureTimer);
@@ -92,7 +106,12 @@
       preview.append(el("p", record.reply));
       const changes = Object.entries(record.changes || {}).filter(([key, value]) =>
         Object.hasOwn(fields,key) && value!=null && !same(key,record.draft[key],value));
-      const selected=new Map(changes);
+      const selectionKey = storageKey + ".selection." + record.id;
+      let savedFields;
+      if (record.diagnosis) {
+        try { savedFields = JSON.parse(sessionStorage.getItem(selectionKey)); } catch { /* Use all proposed changes. */ }
+      }
+      const selected = new Map(changes.filter(([key]) => !Array.isArray(savedFields) || savedFields.includes(key)));
       const choices=[];
       for (const [key, value] of changes) {
         const row = el("details");
@@ -100,7 +119,7 @@
         row.append(el("summary", fields[key]));
         if (record.diagnosis) {
           const label=el("label"), pick=el("input");
-          pick.type="checkbox";pick.checked=true;pick.value=key;
+          pick.type="checkbox";pick.checked=selected.has(key);pick.value=key;
           label.append(pick,window.musicText("採用する項目")+" · "+fields[key]);row.append(label);
           choices.push(pick);
         }
@@ -130,31 +149,41 @@
       const apply=control(changes.length ? window.musicText("この提案を下書きに使う") : window.musicText("確認した"), async () => {
         const values = draft();
         const accepted=[...selected];
+        if (record.diagnosis && accepted.length === 0) return;
         const conflicts = accepted.filter(([k,v]) => !same(k,values[k],record.draft[k]) && !same(k,values[k],v));
         if (conflicts.length) {
           status.textContent = conflicts.map(([k]) => fields[k]).join(window.musicText("、")) + window.musicText("は相談の後で編集されました。今の下書きで改めて相談できます。");
           return;
         }
-        form.inert = question.inert = true;
+        preview.inert = form.inert = question.inert = true;
         try {
           const result = await decide(record.id,"applied",accepted.length ? accepted.map(([k])=>k) : undefined);
+          if (!result) return;
           for (const [k,v] of accepted) setField(k,v);
           kindChanged();
           form.dispatchEvent(new Event("input",{bubbles:true}));
           remember();
           show(result);
-        } finally { form.inert = question.inert = false; }
-      });
+        } finally { preview.inert = form.inert = question.inert = false; }
+      }, () => !record.diagnosis || selected.size > 0);
       for(const pick of choices)pick.onchange=()=>{
         if(pick.checked)selected.set(pick.value,record.changes[pick.value]);else selected.delete(pick.value);
+        sessionStorage.setItem(selectionKey, JSON.stringify([...selected.keys()]));
         apply.disabled=selected.size===0;
         measure();
       };
     } else {
+      sessionStorage.removeItem(storageKey + ".selection." + record.id);
       status.textContent = record.status === "applied" ? window.musicText("提案を確認しました。下書きはこのまま編集・予約できます。") : window.musicText("相談を閉じました。");
+      if (record.status === "applied") preview.append(el("p", Array.isArray(record.applied_fields)
+        ? window.musicText("採用した項目") + " · " + record.applied_fields.map(k => fields[k] ?? k).join(window.musicText("、"))
+        : window.musicText("採用項目の個別記録はありません。")));
       return;
     }
-    control(window.musicText("相談を閉じる"), async () => show(await decide(record.id,"closed")));
+    control(window.musicText("相談を閉じる"), async () => {
+      const result = await decide(record.id,"closed");
+      if (result) show(result);
+    });
   }
   async function poll() {
     if (!requestId || waiting || (current && current.status !== "waiting")) return;
@@ -169,6 +198,7 @@
     question.inert = waiting = true;
     try {
       const result = await api("/studio/requests", "POST", {question:question.elements.question.value, draft:draft(), replaces:requestId,diagnose_vocals:diagnose,track_id:track});
+      if (requestId) sessionStorage.removeItem(storageKey + ".selection." + requestId);
       requestId = result.id;
       remember();
       show(result);
@@ -190,8 +220,9 @@
       kindChanged();
     }
   } catch { sessionStorage.removeItem(storageKey); }
-  form.addEventListener("input", ()=>{
+  form.addEventListener("input", event=>{
     try{remember();}catch{/* Allow incomplete reading input while typing. */}
+    if (!["lyrics","reading_rules","score_abc","kind"].includes(event.target.name)) return;
     clearTimeout(measureTimer);
     if(remeasure)measureTimer=setTimeout(()=>remeasure?.(),200);
   });

@@ -1,0 +1,20 @@
+{
+  "ffmpeg": "3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec",
+  "font": "5113756f8a3b5d01b2211025e267c50121e3b36f465b7bbaf3cdaf4c3430bfd0",
+  "versions": {
+    "1": {
+      "ass": "f954414891cd18da0481251a85bc45c93f147caf77984a75a16c30df58b4a072",
+      "mp4": "278e3e86a13538b9f93f2ebcd95ed364a554de291c32bf951ac2873cf6e29c1a"
+    },
+    "2": {
+      "ass": "120f63494b79fd452dd8955c6c660bb9e82fc36fea5349420f4f139e81c12afb",
+      "mp4": "278e3e86a13538b9f93f2ebcd95ed364a554de291c32bf951ac2873cf6e29c1a"
+    }
+  },
+  "baselineCommit": "c1d06b4",
+  "sheetsV3": {
+    "paper": "b7ce8258f1947d4c29d9338710e58d6b84b47a2f55ed923c7001a9f0ecbc9de8",
+    "night": "83f521025ba0b26b9a757f7f0b1085b0b6ef88f73ec166c8bc4cfd65e78c6971",
+    "craft": "d2045e69e00f6d23bb463b959862e2e0a9a996e884746e382fcb7c73129ba694"
+  }
+}

@@ -77,7 +77,7 @@ The API writes **connection.json** on startup. Transfer this file privately to t
 ## Compose, edit and reproduce
 
 - Put only singable lines in the lyrics field. Put performance directions in the prompt. Japanese reading substitutions apply to the entire sheet. The reference adapter transcribes and checks up to three vocal takes, reporting the outcome and outstanding differences.
-- Import or save prompt.md, lyrics.txt and score.abc individually. Save editable settings in composition.json or the materials together in a ZIP. **Draft a prompt with AI** prepares an Atelier consultation. Paste its request into Codex or Claude Code and preview the suggested prompt in the browser.
+- Import or save prompt.md, lyrics.txt and score.abc individually. Save editable settings in composition.json or the materials together in a ZIP. Open **Work with Codex** to ask about the current draft. Paste its request into Codex or Claude Code and preview the suggested prompt in the browser.
 - Download generation.json from a generated take, import it and choose **Reproduce original take** to queue a verified replay. The renderer checks frozen arguments, seed and runtime. The server checks the master WAV hash. A mismatch fails the job. Keep the original WAV as the authoritative recording.
 - In **Edit music**, drag on the waveform to select a passage, audition or loop it, then queue a trim or replacement. For constant-tempo tracks, enter the tempo, beats per bar and first downbeat to snap to bars. Adjust caption times, vocal timing, fades or gain, or join two tracks with a crossfade. Edits generate new tracks.
 

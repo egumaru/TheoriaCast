@@ -76,8 +76,9 @@ public sealed partial class MusicStore
             return record;
         if (record.status != "suggested" && !(record.status == "waiting" && decision == "closed"))
             throw new InvalidOperationException("この相談の状態が変わりました。");
-        Run(db, "UPDATE consultations SET status=$p1, applied_fields=$p2 WHERE id=$p0",
-            id, decision, appliedFields == null ? null : JsonSerializer.Serialize(appliedFields));
+        using var update = Command(db, "UPDATE consultations SET status=$p1, applied_fields=$p2 WHERE id=$p0 AND status=$p3",
+            id, decision, appliedFields == null ? null : JsonSerializer.Serialize(appliedFields), record.status);
+        if (update.ExecuteNonQuery() != 1) throw new InvalidOperationException("この相談の状態が変わりました。");
         tx.Commit();
         return ConsultationById(id);
     }

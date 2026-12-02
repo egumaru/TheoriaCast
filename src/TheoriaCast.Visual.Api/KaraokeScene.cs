@@ -113,19 +113,37 @@ internal sealed class KaraokeScene(KaraokeRecipe recipe)
         var height=Style.Height*.21m;
         var extent=recipe.Notes.Max(n=>Math.Abs(Diatonic(n.Midi)-Diatonic(64)));
         var gap=Math.Max(1,Pixels(Math.Min(Style.Height*.017m,height*.62m/Math.Max(7,extent))));
+        // Saved /3 sheets retain their original coordinates and file fingerprint.
+        bool revised = recipe.Engine == KaraokeEncoder.SheetEngine;
+        if (revised) gap = Math.Min(gap, Math.Max(2, span / 54));
         var radius=Math.Max(2,Pixels(gap*.48m));
-        Text(recipe.Title+"   ·   "+Style.Page,Margin,Pixels(Style.Height*.04m),Pixels(Style.Height*.04m));
+        int firstBar = revised ? Margin + 4 * gap : Margin;
+        int BarLine(int bar) => firstBar + (Style.Width - Margin - firstBar) * bar / ScoreTemplates.BarsPerRow;
+        var heading = recipe.Title + "   ·   " + Style.Page;
+        if (revised) heading += FormattableString.Invariant($"   ·   BPM {recipe.Bpm:0.##}   ·   {recipe.BeatsPerBar}/4");
+        Text(heading,Margin,Pixels(Style.Height*.04m),Pixels(Style.Height*.04m));
         for(var row=0;row<ScoreTemplates.RowsPerPage;row++)
         {
             var start=pageStart+row*rowSeconds;
             if(start>=recipe.AudioSeconds)break;
             var bottom=Pixels(Style.Height*.22m+row*height);
             for(var i=0;i<5;i++)Draw(ass,0,0,End,At(Margin,bottom-i*gap),Style.Grid,Rectangle(span,1));
+            if (revised) DrawTrebleClef(ass, Margin + gap / 2, bottom - gap, gap);
             for(var bar=0;bar<=ScoreTemplates.BarsPerRow;bar++)
-                Draw(ass,0,0,End,At(Margin+span*bar/ScoreTemplates.BarsPerRow,bottom-4*gap),Style.Grid,Rectangle(1,4*gap));
+                Draw(ass,0,0,End,At(BarLine(bar),bottom-4*gap),Style.Grid,Rectangle(1,4*gap));
             foreach(var note in recipe.Notes.Where(n=>n.Start>=start && n.Start<start+rowSeconds))
             {
-                var x=Margin+radius*3+Pixels((note.Start-start)/rowSeconds*(span-radius*6));
+                decimal position = (note.Start - start) / rowSeconds;
+                int x;
+                if (revised)
+                {
+                    decimal bars = position * ScoreTemplates.BarsPerRow;
+                    int bar = Math.Min((int)bars, ScoreTemplates.BarsPerRow - 1);
+                    int left = BarLine(bar), right = BarLine(bar + 1);
+                    int padding = 3 * radius + 2; // Allow room for the accidental to the left of the head.
+                    x = left + padding + Pixels((bars - bar) * (right - left - 2 * padding));
+                }
+                else x = Margin + radius * 3 + Pixels(position * (span - radius * 6));
                 var y=bottom-Pixels((Diatonic(note.Midi)-Diatonic(64))*gap/2m);
                 DrawStaffNote(ass,note,y,x,bottom,gap,radius);
             }
@@ -138,6 +156,20 @@ internal sealed class KaraokeScene(KaraokeRecipe recipe)
             var fitted=Math.Max(1,Math.Min(size,span/Math.Max(1,text.EnumerateRunes().Count())));
             Line(ass,3,0,End,$"\\an7{At(x,y)}\\fs{fitted}\\1c{AssColor(Style.LyricsColor)}",text);
         }
+    }
+
+    private void DrawTrebleClef(StringBuilder ass, int x, int gLine, int gap)
+    {
+        // Outline in tenths of a staff space; the spiral is centred on the G4 line.
+        const string outline = "m 14 36 b 8 32 13 22 19 25 b 27 29 23 40 15 42 " +
+            "b 3 45 -2 34 2 25 b 5 18 14 10 16 1 b 17 -3 14 -4 12 0 " +
+            "b 7 8 13 28 16 46 b 18 59 7 62 5 54 b 4 49 11 48 12 53 " +
+            "b 13 57 8 58 8 55 b 11 60 16 55 14 46 b 10 24 5 8 11 -1 " +
+            "b 17 -12 21 -4 19 3 b 18 14 8 20 5 27 b 1 36 8 42 15 39 " +
+            "b 22 36 23 29 18 28 b 14 26 11 31 14 36";
+        var scale = gap * 10;
+        var tags = FormattableString.Invariant($"\\an7{At(x, gLine - Pixels(3.4m * gap))}\\fscx{scale}\\fscy{scale}\\1c{AssColor(Style.Notes)}\\p1");
+        Line(ass, 1, 0, End, tags, outline);
     }
 
     private void RenderGuide(StringBuilder ass)

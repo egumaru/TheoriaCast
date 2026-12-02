@@ -38,7 +38,7 @@ The Visual API host needs a configured FFmpeg with the `ass` filter and a font f
 
 ## Designed scores (development branch)
 
-For one user request, call `visual_render_score` with the request below. Choose `paper` (practice sheet), `night` (stage) or `craft` (warm paper). Supply optional color overrides as #RRGGBB in `scoreDesign.background`, `grid`, `notes`, `lyricsColor` and `playhead`. Use `notehead: standard|round` and `border: none|rails`. The recipe freezes template ID, version, resolved style and drawing inputs. Use `visual_replay_karaoke` on its job ID to reproduce it.
+For one user request, call `visual_render_score` with the request below. Choose `paper` (practice sheet), `night` (stage) or `craft` (warm paper). Supply optional color overrides as #RRGGBB in `scoreDesign.background`, `grid`, `notes`, `lyricsColor` and `playhead`. With a design, put every color override inside `style.scoreDesign`. Top-level style colors are replaced by the design. Active and upcoming lyrics use its lyrics color; underline mode also marks the active line. Use `notehead: standard|round` and `border: none|rails`. The recipe freezes template ID, version, resolved style and drawing inputs. Use `visual_replay_karaoke` on its job ID to reproduce it.
 
 ```json
 {"request":{"mode":"score-image","input":{"title":"Practice","bpm":120,"beatsPerBar":4,"notes":[{"start":0,"duration":1,"midi":64}]},"style":{"page":1,"scoreDesign":{"template":"craft","notes":"#492D26","border":"rails"}}},"waitSeconds":20}

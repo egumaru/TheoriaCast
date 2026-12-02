@@ -10,6 +10,7 @@ internal sealed class KaraokeEncoder(IConfiguration configuration, ILogger<Karao
     internal const string LegacyEngine = "theoriacast-karaoke-ass/1";
     private const string Engine = "theoriacast-karaoke-ass/2";
     internal const string ScoreEngine = "theoriacast-karaoke-ass/3";
+    internal const string SheetEngine = "theoriacast-karaoke-ass/4";
     private readonly string? ffmpeg = configuration["Visual:KaraokeFFmpeg"];
     private readonly string? font = configuration["Visual:KaraokeFont"];
     private readonly string family = configuration["Visual:KaraokeFontFamily"] ?? "Noto Sans JP";
@@ -42,7 +43,7 @@ internal sealed class KaraokeEncoder(IConfiguration configuration, ILogger<Karao
     {
         var runtime = Fingerprint();
         var still=recipe.Mode=="score-image";
-        if (recipe.Engine is not (Engine or LegacyEngine or ScoreEngine) || runtime.Ffmpeg != recipe.FfmpegSha256 ||
+        if (recipe.Engine is not (Engine or LegacyEngine or ScoreEngine or SheetEngine) || runtime.Ffmpeg != recipe.FfmpegSha256 ||
             runtime.Font != recipe.FontSha256 || runtime.Family != recipe.FontFamily ||
             (!still && (audio==null || Digest(audio) != recipe.AudioSha256)))
             throw new VisualConflict("レシピで固定した音源、FFmpeg、フォントのいずれかが一致しません。");

@@ -112,4 +112,6 @@ API と MCP では歌詞を `input.lyrics` のキュー配列または `input.sr
 
 ## 開発版の五線譜テンプレート
 
+[開発版のリリースノート · Development release notes](release-notes.md)
+
 Atelier の「カラオケ動画」または MCP の `visual_render_score` で、譜面用紙・ナイトステージ・クラフトを選べます。色・符頭・縁飾りを変えると、その設定もレシピに記録されます。五線譜PNGにはガイド音符とBPMを渡し、曲が16小節を超える場合はページを指定します。流れる楽譜MP4には同じテイクのWAVと歌詞タイミングを使います。作例と操作手順は[日本語ガイド](guide/index.html#score-design)・[English guide](guide/en/index.html#score-design)、呼び出し例は[Visualカラオケスキル](../../.agents/skills/theoriacast-visual-karaoke/SKILL.md)にあります。

@@ -50,6 +50,8 @@ public sealed partial class MusicStore
             }
         }
         var spec=input.job??stored??new JobSpec("generate_vocal");
+        // The track supplies recorded evidence and defaults. Explicit draft lyrics, readings
+        // and ABC override the stored take when previewing the author's current selection.
         if(input.draft is {} d){
             d.Validate();
             spec=spec with{type=d.kind??spec.type,theme=d.theme??spec.theme,lyrics=d.lyrics??spec.lyrics,seconds=d.seconds??spec.seconds,

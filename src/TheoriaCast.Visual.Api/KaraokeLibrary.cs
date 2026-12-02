@@ -53,7 +53,8 @@ internal sealed class KaraokeLibrary(VisualStore chunks, KaraokeEncoder encoder,
         }
         var recipe = new KaraokeRecipe(request.Mode, input.Title.Trim(), input.TrackId, audioHash, seconds,
             score, lyrics.Select(cue => cue with { Text = cue.Text.Replace("\r\n", "\n").Replace('\r', '\n').Trim() }).ToArray(),
-            input.Bpm, input.BeatsPerBar, style, style.ScoreDesign==null ? runtime.Engine : KaraokeEncoder.ScoreEngine,
+            input.Bpm, input.BeatsPerBar, style, still ? KaraokeEncoder.SheetEngine :
+                style.ScoreDesign==null ? runtime.Engine : KaraokeEncoder.ScoreEngine,
             runtime.Ffmpeg, runtime.Font, runtime.Family, still ? 1 : (int)Math.Ceiling(seconds * style.Fps));
         return Queue(recipe, null);
 
