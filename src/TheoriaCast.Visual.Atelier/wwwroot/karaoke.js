@@ -18,7 +18,22 @@ async function stageWav(file, ask) {
 
 export function bindKaraoke(form, { ask, action, setMessage, refresh }) {
   const fields = form.elements;
-  fields.mode.addEventListener("change", () => { fields.guide.required = fields.mode.value !== "lyrics"; });
+  const design = form.querySelector("#score-design");
+  function modeChanged() {
+    const mode=fields.mode.value, still=mode==="score-image";
+    fields.audio.required=!still; fields.audio.disabled=still;
+    fields.cues.required=!still; fields.guide.required=mode!=="lyrics";
+    design.hidden=design.disabled=mode!=="score" && !still;
+    form.querySelector("#score-page").hidden=!still;
+    fields.scorePage.disabled=fields.scoreBpm.disabled=!still;
+    form.querySelector("button[type=submit]").textContent=still?"静止画を生成":"動画を生成";
+  }
+  fields.mode.addEventListener("change",modeChanged);
+  modeChanged();
+  form.querySelector("#reset-score-design").onclick=()=>{
+    for(const input of design.querySelectorAll("[data-score-color]"))input.value="";
+    fields.notehead.value=fields.border.value="";
+  };
   form.addEventListener("submit", event => {
     event.preventDefault();
     action(async () => {
@@ -29,8 +44,8 @@ export function bindKaraoke(form, { ask, action, setMessage, refresh }) {
       const guide = guideValue.recipe ?? guideValue;
       const notes = Array.isArray(guide) ? guide : guide.notes;
       if (mode !== "lyrics" && !Array.isArray(notes)) throw new Error("ガイド譜 JSON の notes を確認してください。");
-      const raw = await cueFile.text();
-      const isSrt = /\.srt$/i.test(cueFile.name);
+      const raw = cueFile ? await cueFile.text() : "[]";
+      const isSrt = cueFile && /\.srt$/i.test(cueFile.name);
       const cueValue = isSrt ? null : JSON.parse(raw);
       const lyrics = Array.isArray(cueValue) ? cueValue : cueValue?.cues ?? cueValue?.provenance?.cues;
       if (!isSrt && !Array.isArray(lyrics)) throw new Error("歌詞 JSON の cues を確認してください。");
@@ -39,11 +54,20 @@ export function bindKaraoke(form, { ask, action, setMessage, refresh }) {
       const style = { width: fields.width.valueAsNumber, height: fields.height.valueAsNumber,
         fps: fields.fps.valueAsNumber, scroll: fields.scroll.valueAsNumber,
         ...(fields.lyrics.value ? { lyrics: fields.lyrics.value } : {}), ...more };
-      setMessage("音源を転送中です。");
-      const audio = await stageWav(fields.audio.files[0], ask);
+      if (!design.disabled) {
+        style.scoreDesign={template:fields.scoreTemplate.value};
+        for (const input of design.querySelectorAll("[data-score-color]"))
+          if(input.value)style.scoreDesign[input.dataset.scoreColor]=input.value;
+        for(const key of ["notehead","border"])if(fields[key].value)style.scoreDesign[key]=fields[key].value;
+      }
+      const still=mode==="score-image";
+      if(still)style.page=fields.scorePage.valueAsNumber;
+      else setMessage("音源を転送中です。");
+      const audio = still ? undefined : await stageWav(fields.audio.files[0], ask);
       await ask("/karaoke/jobs", { body: { mode, style, input: { title: fields.title.value, audio, ...(isSrt ? { srt: raw } : { lyrics }), notes,
-        trackId: guide.source_track ?? cueValue?.id ?? null, bpm: guide.bpm ?? null } } });
-      setMessage("カラオケ動画の生成を登録しました。");
+        trackId: guide.source_track ?? cueValue?.id ?? null, bpm: (still && fields.scoreBpm.value ? fields.scoreBpm.valueAsNumber : guide.bpm) ?? null,
+        beatsPerBar:guide.beatsPerBar ?? guide.beats_per_bar ?? 4 } } });
+      setMessage(still?"五線譜PNGの生成を登録しました。":"カラオケ動画の生成を登録しました。");
       await refresh();
     });
   });
@@ -52,7 +76,7 @@ export function bindKaraoke(form, { ask, action, setMessage, refresh }) {
 export function showKaraokeJobs(list, jobs, { ask, refresh, action, button, empty, element, prefix, server }) {
   list.replaceChildren();
   if (!jobs.length) { list.append(empty("生成したカラオケ動画がここに表示されます。")); return; }
-  const modes = { bars: "カラオケ風バー", score: "流れる楽譜", lyrics: "歌詞オーバーレイ" };
+  const modes = { bars: "カラオケ風バー", score: "流れる楽譜", "score-image":"五線譜の静止画", lyrics: "歌詞オーバーレイ" };
   const states = { queued: "待機中", running: "生成中", done: "完了", failed: "失敗" };
   for (const job of jobs) {
     const row = element("article", undefined, "set-row");
@@ -62,7 +86,7 @@ export function showKaraokeJobs(list, jobs, { ask, refresh, action, button, empt
     const links = element("div", undefined, "buttons");
     const route = "/karaoke/jobs/" + job.id;
     const downloads = [["レシピJSON", "/recipe", "karaoke-recipe.json"]];
-    if (job.state === "done") downloads.push(["動画を保存", "/video", job.id + (job.mode === "lyrics" ? ".mov" : ".mp4")]);
+    if (job.state === "done") downloads.push([job.mode==="score-image"?"PNGを保存":"動画を保存", "/video", job.id + (job.mode==="score-image"?".png":job.mode === "lyrics" ? ".mov" : ".mp4")]);
     for (const [label, tail, download] of downloads) {
       const link = element("a", label, "button quiet");
       link.href = prefix + route + tail + "?server=" + encodeURIComponent(server);

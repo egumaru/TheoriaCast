@@ -9,6 +9,7 @@ internal sealed class KaraokeEncoder(IConfiguration configuration, ILogger<Karao
 {
     internal const string LegacyEngine = "theoriacast-karaoke-ass/1";
     private const string Engine = "theoriacast-karaoke-ass/2";
+    internal const string ScoreEngine = "theoriacast-karaoke-ass/3";
     private readonly string? ffmpeg = configuration["Visual:KaraokeFFmpeg"];
     private readonly string? font = configuration["Visual:KaraokeFont"];
     private readonly string family = configuration["Visual:KaraokeFontFamily"] ?? "Noto Sans JP";
@@ -37,12 +38,13 @@ internal sealed class KaraokeEncoder(IConfiguration configuration, ILogger<Karao
         return Convert.ToHexStringLower(SHA256.HashData(stream));
     }
 
-    public async Task<string> Render(string directory, string audio, string extension, KaraokeRecipe recipe, CancellationToken ct)
+    public async Task<string> Render(string directory, string? audio, string extension, KaraokeRecipe recipe, CancellationToken ct)
     {
         var runtime = Fingerprint();
-        if (recipe.Engine is not (Engine or LegacyEngine) || runtime.Ffmpeg != recipe.FfmpegSha256 ||
+        var still=recipe.Mode=="score-image";
+        if (recipe.Engine is not (Engine or LegacyEngine or ScoreEngine) || runtime.Ffmpeg != recipe.FfmpegSha256 ||
             runtime.Font != recipe.FontSha256 || runtime.Family != recipe.FontFamily ||
-            Digest(audio) != recipe.AudioSha256)
+            (!still && (audio==null || Digest(audio) != recipe.AudioSha256)))
             throw new VisualConflict("レシピで固定した音源、FFmpeg、フォントのいずれかが一致しません。");
 
         var fonts = Path.Combine(directory, "fonts");
@@ -65,8 +67,11 @@ internal sealed class KaraokeEncoder(IConfiguration configuration, ILogger<Karao
             : ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"];
         // New recipes let the finite color source finish independently of the audio encoder.
         string[] limit = recipe.Engine == LegacyEngine ? ["-frames:v", recipe.Frames.ToString(CultureInfo.InvariantCulture)] : [];
-        string[] arguments = ["-hide_banner", "-nostats", "-loglevel", "info", "-nostdin", "-y", "-filter_threads", "1",
-            "-f", "lavfi", "-i", source, "-f", "wav", "-i", audio, "-map", "0:v:0", "-map", "1:a:0",
+        string[] arguments = still
+            ? ["-hide_banner","-nostdin","-y","-filter_threads","1","-f","lavfi","-i",source,"-vf","ass=render.ass:fontsdir=fonts",
+               "-an","-frames:v","1","-threads:v","1","-c:v","png","-pix_fmt","rgb24","-update","1",temp]
+            : ["-hide_banner", "-nostats", "-loglevel", "info", "-nostdin", "-y", "-filter_threads", "1",
+            "-f", "lavfi", "-i", source, "-f", "wav", "-i", audio!, "-map", "0:v:0", "-map", "1:a:0",
             "-vf", "ass=render.ass:fontsdir=fonts:alpha=" + (alpha ? "1" : "0"),
             .. limit, "-map_metadata", "-1",
             "-map_chapters", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact",
@@ -81,6 +86,19 @@ internal sealed class KaraokeEncoder(IConfiguration configuration, ILogger<Karao
         }, ct);
         if (fallback && recipe.Engine != LegacyEngine)
             throw new VisualConflict("歌詞に指定フォントで描画できない文字があります。");
+        if(still)
+        {
+            await Execute(directory,["-v","error","-nostdin","-xerror","-i",temp,"-f","null","-"],null,null,ct);
+            var path=Path.Combine(directory,temp);
+            var header=new byte[24];
+            using var image=File.OpenRead(path);
+            await image.ReadExactlyAsync(header,ct);
+            if(!header.AsSpan(0,8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10}) ||
+                System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(16))!=style.Width ||
+                System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(20))!=style.Height)
+                throw new VisualConflict("書き出したPNGのサイズを確認できません。");
+            return path;
+        }
         var check = new KaraokeMediaCheck(recipe);
         await Execute(directory, ["-v", "error", "-nostdin", "-xerror", "-i", temp, "-map", "0", "-c", "copy",
             "-f", "framecrc", "-"], check.Read, null, ct);

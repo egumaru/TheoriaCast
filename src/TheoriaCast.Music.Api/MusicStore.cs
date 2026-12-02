@@ -41,6 +41,8 @@ public sealed partial class MusicStore : IMusicLibrary
         {
             if(Value(db,"SELECT 1 FROM pragma_table_info('consultations') WHERE name='diagnosis'")==null)
                 Run(db,"ALTER TABLE consultations ADD COLUMN diagnosis TEXT");
+            if(Value(db,"SELECT 1 FROM pragma_table_info('consultations') WHERE name='applied_fields'")==null)
+                Run(db,"ALTER TABLE consultations ADD COLUMN applied_fields TEXT");
             if (Value(db,"SELECT 1 FROM pragma_table_info('jobs') WHERE name='attempts'")==null)
                 Run(db,"ALTER TABLE jobs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0");
             foreach (var table in new[]{"jobs","tracks","works"})

@@ -90,9 +90,54 @@ internal sealed class KaraokeScene(KaraokeRecipe recipe)
             Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             """));
         ass.Append('\n');
-        if (!Overlay) RenderGuide(ass);
-        RenderLyrics(ass);
+        if(Style.ScoreDesign?.Border=="rails")
+        {
+            var inset=Pixels(Style.Height*.025m);
+            foreach(var y in new[]{inset,Style.Height-inset})
+                Draw(ass,0,0,End,At(Margin,y),Style.Grid,Rectangle(Style.Width-2*Margin,2));
+        }
+        if(recipe.Mode=="score-image") RenderPage(ass);
+        else
+        {
+            if (!Overlay) RenderGuide(ass);
+            RenderLyrics(ass);
+        }
         return ass.ToString();
+    }
+
+    private void RenderPage(StringBuilder ass)
+    {
+        var rowSeconds=60m/recipe.Bpm!.Value*recipe.BeatsPerBar*ScoreTemplates.BarsPerRow;
+        var pageStart=(Style.Page-1)*ScoreTemplates.RowsPerPage*rowSeconds;
+        var span=Style.Width-2*Margin;
+        var height=Style.Height*.21m;
+        var extent=recipe.Notes.Max(n=>Math.Abs(Diatonic(n.Midi)-Diatonic(64)));
+        var gap=Math.Max(1,Pixels(Math.Min(Style.Height*.017m,height*.62m/Math.Max(7,extent))));
+        var radius=Math.Max(2,Pixels(gap*.48m));
+        Text(recipe.Title+"   ·   "+Style.Page,Margin,Pixels(Style.Height*.04m),Pixels(Style.Height*.04m));
+        for(var row=0;row<ScoreTemplates.RowsPerPage;row++)
+        {
+            var start=pageStart+row*rowSeconds;
+            if(start>=recipe.AudioSeconds)break;
+            var bottom=Pixels(Style.Height*.22m+row*height);
+            for(var i=0;i<5;i++)Draw(ass,0,0,End,At(Margin,bottom-i*gap),Style.Grid,Rectangle(span,1));
+            for(var bar=0;bar<=ScoreTemplates.BarsPerRow;bar++)
+                Draw(ass,0,0,End,At(Margin+span*bar/ScoreTemplates.BarsPerRow,bottom-4*gap),Style.Grid,Rectangle(1,4*gap));
+            foreach(var note in recipe.Notes.Where(n=>n.Start>=start && n.Start<start+rowSeconds))
+            {
+                var x=Margin+radius*3+Pixels((note.Start-start)/rowSeconds*(span-radius*6));
+                var y=bottom-Pixels((Diatonic(note.Midi)-Diatonic(64))*gap/2m);
+                DrawStaffNote(ass,note,y,x,bottom,gap,radius);
+            }
+            var words=string.Join("  ",recipe.Lyrics.Where(c=>c.Start>=start && c.Start<start+rowSeconds).Select(c=>c.Text));
+            if(words.Length>0)Text(words,Margin,bottom+Pixels(height*.35m),Pixels(Style.Height*.026m));
+        }
+        void Text(string text,int x,int y,int size)
+        {
+            text=string.Concat(text.Select(c=>char.IsControl(c)?' ':c)).Replace('\\','＼').Replace('{','｛').Replace('}','｝');
+            var fitted=Math.Max(1,Math.Min(size,span/Math.Max(1,text.EnumerateRunes().Count())));
+            Line(ass,3,0,End,$"\\an7{At(x,y)}\\fs{fitted}\\1c{AssColor(Style.LyricsColor)}",text);
+        }
     }
 
     private void RenderGuide(StringBuilder ass)
@@ -131,24 +176,38 @@ internal sealed class KaraokeScene(KaraokeRecipe recipe)
         Draw(ass, 2, 0, End, At(Head - 2, top), Style.Playhead!, Rectangle(4, bottom - top));
     }
 
-    private void DrawStaffNote(StringBuilder ass, KaraokeNote note, int y)
+    private void DrawStaffNote(StringBuilder ass, KaraokeNote note, int y, int? sheetX=null, int? sheetBottom=null, int? sheetGap=null, int? sheetRadius=null)
     {
-        var r = NoteRadius;
+        var r = sheetRadius ?? NoteRadius;
+        var halfHeight=Style.ScoreDesign?.Notehead=="round" ? Math.Max(r+1,Pixels(r*1.35m)) : r;
         var head = FormattableString.Invariant(
-            $"m {-r} 0 b {-r} {-r} {r} {-r} {r} 0 b {r} {r} {-r} {r} {-r} 0");
-        Move(ass, 1, note.Start, y, r * 2, Style.Notes, head);
-        Move(ass, 1, note.Start, y - r * 3, r, Style.Notes,
+            $"m {-r} 0 b {-r} {-halfHeight} {r} {-halfHeight} {r} 0 b {r} {halfHeight} {-r} {halfHeight} {-r} 0");
+        var beats=Style.ScoreDesign!=null && recipe.Bpm is decimal bpm ? note.Duration*bpm/60m : 1m;
+        if(beats>=2m)
+        {
+            var h=Math.Max(1,r/2);
+            head+=FormattableString.Invariant($" m {-h} 0 b {-h} {h} {h} {h} {h} 0 b {h} {-h} {-h} {-h} {-h} 0");
+        }
+        Glyph(1,y,r*2,Style.Notes,head);
+        if(beats<4m)Glyph(1, y - r * 3, r, Style.Notes,
             FormattableString.Invariant($"m {r - 2} 0 l {r} 0 {r} {r * 3} {r - 2} {r * 3}"));
-        var topLine = BottomLine - 4 * Gap;
-        for (var ledger = BottomLine + Gap; ledger <= y + 1; ledger += Gap)
+        if(beats<=.5m)Glyph(1,y-r*3,r*2,Style.Notes,FormattableString.Invariant($"m {r} 0 l {2*r} {r} {2*r} {2*r} {r} {r}"));
+        var bottom=sheetBottom??BottomLine;var gap=sheetGap??Gap;
+        var topLine = bottom - 4 * gap;
+        for (var ledger = bottom + gap; ledger <= y + 1; ledger += gap)
             Ledger(ledger);
-        for (var ledger = topLine - Gap; ledger >= y - 1; ledger -= Gap)
+        for (var ledger = topLine - gap; ledger >= y - 1; ledger -= gap)
             Ledger(ledger);
         if (note.Midi % 12 is 1 or 3 or 6 or 8 or 10)
-            Move(ass, 1, note.Start, y, r * 3, Style.Notes, FormattableString.Invariant(
+            Glyph(1, y, r * 3, Style.Notes, FormattableString.Invariant(
                 $"m {-3*r} -2 l {-r-2} -2 {-r-2} 0 {-3*r} 0 m {-3*r} 3 l {-r-2} 3 {-r-2} 5 {-3*r} 5 m {-2*r-2} -7 l {-2*r} -7 {-2*r} 8 {-2*r-2} 8 m {-2*r+3} -7 l {-2*r+5} -7 {-2*r+5} 8 {-2*r+3} 8"));
 
-        void Ledger(int line) => Move(ass, 0, note.Start, line, r * 2, Style.Grid,
+        void Glyph(int layer,int atY,int width,string color,string drawing)
+        {
+            if(sheetX is int x)Draw(ass,layer,0,End,At(x,atY),color,drawing);
+            else Move(ass,layer,note.Start,atY,width,color,drawing);
+        }
+        void Ledger(int line) => Glyph(0, line, r * 2, Style.Grid,
             FormattableString.Invariant($"m {-2*r} 0 l {2*r} 0 {2*r} 2 {-2*r} 2"));
     }
 
@@ -169,8 +228,9 @@ internal sealed class KaraokeScene(KaraokeRecipe recipe)
                 var normal = Style.Height * Style.FontSize * (line.Row == 0 ? 1m : .74m);
                 var size = Math.Max(5, Pixels(Math.Min(normal, (Style.Width - 2 * Margin) / (decimal)text.EnumerateRunes().Count())));
                 var y = Pixels(Style.Height * (Style.LyricsTop + line.Row * Style.FontSize * 1.55m));
+                var outline=Style.ScoreDesign==null ? Math.Max(1, Pixels(normal / 24)) : 0;
                 var tags = FormattableString.Invariant(
-                    $"\\an8\\pos({Style.Width / 2},{y})\\fs{size}\\1c{AssColor(line.Color)}\\bord{Math.Max(1, Pixels(normal / 24))}\\u{(line.Underline ? 1 : 0)}");
+                    $"\\an8\\pos({Style.Width / 2},{y})\\fs{size}\\1c{AssColor(line.Color)}\\bord{outline}\\u{(line.Underline ? 1 : 0)}");
                 Line(ass, 3, start, end, tags, text);
             }
         }

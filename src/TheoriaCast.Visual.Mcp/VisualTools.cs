@@ -43,8 +43,26 @@ public sealed class VisualTools : IMcpToolProvider
     [DisplayName("visual_stage_karaoke_audio"), Description("Stage up to 384 KiB of existing Music WAV audio as a base64 chunk. Keep returned SHA-256 values in order.")]
     public StagedImageChunk StageKaraoke(ImageChunk chunk) => karaoke.Stage(chunk);
 
-    [DisplayName("visual_submit_karaoke"), Description("Queue bars, score or standalone lyrics. Use Music guide start/duration/midi, either input.srt (UTF-8 SubRip text) or input.lyrics (start/end/text in seconds), and WAV SHA-256 plus ordered staged chunks. Lyrics can use preview, underline or follow.")]
+    [DisplayName("visual_submit_karaoke"), Description("Queue bars, score video, score-image PNG, or standalone lyrics. Provide Music notes (start/duration/midi). For a score or score-image, style.scoreDesign.template is paper, night or craft. Optional overrides: background, notes, grid, lyricsColor, playhead, notehead (standard/round), border (none/rails). PNG needs notes and BPM, optional lyrics and one-based style.page, no audio. Video needs lyrics or SRT and staged WAV SHA-256.")]
     public Task<KaraokeJob> SubmitKaraoke(KaraokeRequest request, CancellationToken cancellationToken) => karaoke.Submit(request, cancellationToken);
+
+    [DisplayName("visual_render_score"), Description("Create a designed scrolling staff MP4 (mode score) or a printable PNG page (mode score-image) in one request. Wait up to waitSeconds for completion. Returns job, frozen recipe, and inline PNG when it fits one chunk. For a longer render use the returned job ID; do not resubmit. Templates: paper, night, craft.")]
+    public async Task<object> RenderScore(KaraokeRequest request, CancellationToken cancellationToken, int waitSeconds = 20)
+    {
+        if (request.Mode is not ("score" or "score-image") || waitSeconds is < 0 or > 60)
+            throw new ArgumentException("Specify score or score-image and a wait of 0–60 seconds.");
+        var style = request.Style ?? new KaraokeStyle();
+        var job = await karaoke.Submit(request with { Style = style with { ScoreDesign = style.ScoreDesign ?? new("paper") } }, cancellationToken);
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        while (job.State is "queued" or "running" && timer.Elapsed.TotalSeconds < waitSeconds)
+        {
+            await Task.Delay(250, cancellationToken);
+            job = karaoke.Job(job.Id);
+        }
+        var image = job.Mode == "score-image" && job.State == "done" && job.VideoBytes <= VisualProtocol.ChunkBytes
+            ? await karaoke.ReadVideo(job.Id, 0, VisualProtocol.ChunkBytes, cancellationToken) : null;
+        return new { job, recipe = karaoke.Recipe(job.Id), image };
+    }
 
     [DisplayName("visual_list_karaoke_jobs"), Description("List karaoke video jobs on the selected server.")]
     public KaraokeJob[] KaraokeJobs() => karaoke.Jobs();

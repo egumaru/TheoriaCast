@@ -83,11 +83,13 @@ def check_vocal_retune(page, codex):
     expect(page.locator("#studioStatus")).to_contain_text("相談の後で編集")
     assert codex.tool("get_studio_request",id=request["id"])["status"] == "suggested"
     form.locator("[name=lyrics]").fill(original)
+    preview.locator("input[value=score_abc]").uncheck()
     apply.click()
-    expect(form.locator("[name=score_abc]")).to_have_value(suggestion["score_abc"])
+    expect(form.locator("[name=score_abc]")).to_have_value(score)
     expect(form.locator("[name=lyrics]")).to_have_value(suggestion["lyrics"])
     expect(form.locator("[name=reading_rules]")).to_have_value("朝 → あさ\n夢 → ゆめ")
-    assert codex.tool("get_studio_request",id=request["id"])["status"] == "applied"
+    decision = codex.tool("get_studio_request",id=request["id"])
+    assert decision["status"] == "applied" and decision["applied_fields"] == ["lyrics","readings"]
     assert [job["id"] for job in codex.tool("list_jobs")] == jobs_before
     print("PASS: retained brief, MCP suggestion, multiline diff, recalculation, conflict and explicit adoption",flush=True)
 
@@ -145,6 +147,7 @@ def main():
             assert not errors, errors
             print(json.dumps({"consultation":second,"job":job["id"],"overlap_protected":True,"tab_isolation":True,
                               "page_reload":True,"state":job["state"]}),flush=True)
+            check_vocal_retune(page,codex)
             browser.close()
     finally:
         codex.close()

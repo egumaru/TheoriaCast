@@ -164,7 +164,14 @@ internal static class VocalDiagnosisChecks
             brief.GetProperty("subphrase_tolerance").ValueKind==JsonValueKind.Null,"Retune brief pins the author's input and leaves tolerance uncalibrated");
         Require(brief.GetProperty("sections").GetArrayLength()==2 && store.ConsultationById(stored.id).status=="waiting","Read-only consultation brief");
         var proposed=mcp.SuggestInStudio(stored.id,"読みを提案",new(lyrics:"今日",readings:new(){{"今日","きょう"}},score_abc:score));
-        Require(proposed.status=="suggested" && proposed.draft.lyrics=="きょう" && store.Decide(stored.id,"applied").changes!.lyrics=="今日","Author accepts suggested lyrics and readings");
+        Require(proposed.status=="suggested" && proposed.draft.lyrics=="きょう","Original draft kept for comparison");
+        try { store.Decide(stored.id,"applied",["theme"]);throw new Exception("Accepted an unproposed field"); }
+        catch (ArgumentException) { }
+        var accepted=store.Decide(stored.id,"applied",["readings","lyrics"]);
+        Require(accepted.applied_fields is ["lyrics","readings"] && accepted.changes!.score_abc==score,"Persist only the selected decision while retaining the proposal");
+        Require(store.Decide(stored.id,"applied",["lyrics","readings"]).status=="applied","Identical decision may be retried");
+        try { store.Decide(stored.id,"applied",["score_abc"]);throw new Exception("Changed a completed decision"); }
+        catch (InvalidOperationException) { }
         var identity=new RequestIdentity("client",new HashSet<string>{"client"});
         var command=new VocalDiagnosisRequest(job:job,section_lines:[[],[0,1]]);
         var rpc=await mcp.CallAsync("diagnose_vocal_take",JsonSerializer.SerializeToElement(new{input=command}),identity,default);

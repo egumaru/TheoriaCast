@@ -13,6 +13,7 @@
     update();const b=document.querySelector(".theme");
     b.onclick=()=>{saved=root.dataset.theme==="dark"?"light":"dark";try{localStorage.setItem("theoriacast.theme",saved);}catch{}update();};
     const other=document.querySelector("a[hreflang]");other.onclick=()=>{other.hash=location.hash;};
+    if(location.protocol==="file:")document.querySelector(".home").href="https://theoriacast.online/"+(root.lang==="en"?"en/":"");
     if(location.hostname==="theoriacast.online"&&root.lang==="en")document.querySelector(".home").href="/en/";
   });
 })();

@@ -162,6 +162,7 @@
   "相談時": "Original",
   "提案": "Suggested",
   "この提案を下書きに使う": "Apply suggestion to draft",
+  "採用する項目": "Include in draft",
   "確認した": "Mark as read",
   "、": ", ",
   "は相談の後で編集されました。今の下書きで改めて相談できます。": " changed after the request. Ask again with your updated draft.",

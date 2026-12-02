@@ -60,6 +60,7 @@
               <label>表現<select name="mode">
                 <option value="bars">カラオケ風バー</option>
                 <option value="score">流れる楽譜</option>
+                <option value="score-image">五線譜の静止画（PNG）</option>
                 <option value="lyrics">歌詞オーバーレイ（透過 MOV）</option>
               </select></label>
               <label>カラオケ・ガイド音源（WAV）<input name="audio" type="file" accept=".wav,audio/wav" required></label>
@@ -82,6 +83,22 @@
               </div>
               <label>詳細設定（JSON）<textarea name="style" rows="3" placeholder='{"lines":2,"leadMs":250,"head":0.34}'></textarea></label>
             </details>
+            <fieldset id="score-design" hidden disabled><legend>楽譜デザイン</legend>
+              <label>テンプレート<select name="scoreTemplate"><option value="paper">譜面用紙</option><option value="night">ナイトステージ</option><option value="craft">クラフト</option></select></label>
+              <details><summary>配色・符頭・縁飾りを調整</summary>
+                <p>色は #RRGGBB で指定します。空欄ならテンプレートの色を使います。</p>
+                <div class="pair"><label>背景色<input data-score-color="background" placeholder="#FFFEF8" pattern="#[0-9a-fA-F]{6}"></label>
+                <label>音符の色<input data-score-color="notes" placeholder="#202423" pattern="#[0-9a-fA-F]{6}"></label>
+                <label>五線の色<input data-score-color="grid" pattern="#[0-9a-fA-F]{6}"></label>
+                <label>歌詞・文字色<input data-score-color="lyricsColor" pattern="#[0-9a-fA-F]{6}"></label>
+                <label>動画の再生線の色<input data-score-color="playhead" pattern="#[0-9a-fA-F]{6}"></label>
+                <label>符頭の輪郭<select name="notehead"><option value="">デザインに従う</option><option value="standard">標準</option><option value="round">やや丸め</option></select></label>
+                <label>縁飾り<select name="border"><option value="">デザインに従う</option><option value="none">なし</option><option value="rails">上下の罫線</option></select></label></div>
+                <button type="button" class="quiet" id="reset-score-design">テンプレートの初期値に戻す</button>
+              </details>
+              <div id="score-page" hidden><label>ページ（1ページ16小節）<input name="scorePage" type="number" min="1" max="512" value="1"></label>
+                <label>BPM（ガイド譜にある場合は省略可）<input name="scoreBpm" type="number" min="20" max="350" step="any"></label></div>
+            </fieldset>
             <div class="buttons"><button type="submit" class="primary">動画を生成</button></div>
           </form>
           <div id="karaoke-jobs" class="document-list"></div>

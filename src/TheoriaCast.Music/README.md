@@ -1,6 +1,8 @@
 # TheoriaCast.Music ― 音のアトリエ
 
-[English](README.en.md) · [公式サイト](https://theoriacast.online/) · [GitHub Releases](https://github.com/egumaru/TheoriaCast/releases)
+[やりたいことから選ぶ操作ガイド](https://theoriacast.online/guide/use-cases/) · [日英マニュアルとスキルのZIP](https://theoriacast.online/guide/downloads/TheoriaCast-Atelier-Guides-0.2.5.zip)
+
+[English](README.en.md) · [公式サイト](https://theoriacast.online/) · [GitHub Releases](https://github.com/egumaru/TheoriaCast/releases/tag/atelier-v0.2.5)
 
 歌のABC譜、モーラ密度、指定尺を検査するAPIとMCP操作は [歌の譜面を診断する](api-guide/vocal-diagnosis.md) を参照してください。
 
@@ -107,11 +109,13 @@ Atelier の MCP 接続先は `http://localhost:39395/mcp`。Codex では `codex 
 | PUT | `/works/{name}` |
 | POST | `/studio/requests`, `/studio/requests/{id}/decision` |
 | GET | `/studio/requests/{id}`, `/heartbeat` |
+| GET | `/version`, `/tracks/{id}/diagnosis?extended=true` |
+| POST | `/composition/diagnose`, `/composition/diagnose-blocks`, `/tracks/{id}/section-retake` |
 | MCP | `/mcp` |
 | GET (worker) | `/worker/demand/{node}`, `/worker/jobs/{id}`, `/worker/tracks/{id}`, `/worker/tracks/{id}/audio` |
 | POST (worker) | `/worker/poll`, `/worker/{id}/progress`, `/worker/{id}/assign`, `/worker/{id}/finish` |
 
-MCP ツールは `list_studio_requests` · `get_studio_request` · `suggest_in_studio` · `submit_job` · `get_job` · `list_jobs` · `get_nodes` · `list_tracks` · `get_track` · `get_generation` · `replay_generation` · `fix_readings` · `mix_tracks` · `edit_track` · `get_review` · `set_review` です。本ツールのライセンスは Apache-2.0 です。配布物の LICENSE と THIRD-PARTY 文書に適用条件を収録しています。
+主なMCPツールは `diagnose_vocal_take` · `measure_vocal_blocks` · `retake_vocal_blocks` · `list_studio_requests` · `get_studio_request` · `suggest_in_studio` · `submit_job` · `get_job` · `list_jobs` · `get_nodes` · `list_tracks` · `get_track` · `get_generation` · `replay_generation` · `fix_readings` · `mix_tracks` · `edit_track` · `get_review` · `set_review` です。本ツールのライセンスは Apache-2.0 です。配布物の LICENSE と THIRD-PARTY 文書に適用条件を収録しています。
 
 
 Windows 上の既存 EgumaruMusic ウォッチャーと同居する例では、ノード設定の `requires_legacy_interlock` を true にし、`busy_command` に `["powershell.exe","-NoProfile","-NonInteractive","-File","C:/Music/api/worker/legacy-idle.ps1"]` を指定します。この確認はウォッチャーが稼働中なら待機します。既存側で共有ロックを使わない場合の同時起動を防ぐためです。

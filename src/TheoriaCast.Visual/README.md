@@ -1,5 +1,7 @@
 # 素材のアトリエ（Visual Atelier）
 
+0.2.5-preview.1 を初めて使う方は、画像の取り込み、背景編集、採用・書き出し、カラオケ動画の順に画面を見ながら進められます。[日本語操作ガイド](https://theoriacast.online/guide/visual/) · [English user guide](https://theoriacast.online/guide/visual/en/) · [オフライン版 ZIP](https://theoriacast.online/guide/downloads/TheoriaCast-Atelier-Guides-0.2.5.zip)
+
 PNG・JPEG の取り込み、一括イラスト化、サイズ変換、背景編集、素材セットの確認・承認を行います。画像は選択した API サーバーの素材棚に保存されます。参照にはサーバー識別子、素材 ID、SHA-256 を使います。
 
 ## 起動
@@ -107,3 +109,7 @@ API と MCP では歌詞を `input.lyrics` のキュー配列または `input.sr
 30・60 fps の合成キュー、修正前後の画素数、実曲と Edge での再現手順を検証記録にまとめています。[フレーム境界の検証記録](../../tests/TheoriaCast.Visual.Tests/karaoke-verification.md)
 
 **長い曲のメモリと保存容量**　音源の上限は20分・128 MiB、ガイド譜は24,000音符です。Atelier は WAV 全体を一度に読み込むため、最大入力では音源バッファだけで128 MiBを使い、ハッシュ処理と転送にもメモリが必要です。五線譜は符幹・加線・臨時記号で描画命令が増え、最大付近では ASS が数十 MB 規模になる場合があります。サーバーでは組み立て中のバッファと完成した文字列が一時的に共存します。ASS の逐次書き出し、ブラウザーの分割読み込み・逐次ハッシュ、保存期限とジョブ一覧の索引は今後の対応項目です。
+
+## 開発版の五線譜テンプレート
+
+Atelier の「カラオケ動画」または MCP の `visual_render_score` で、譜面用紙・ナイトステージ・クラフトを選べます。色・符頭・縁飾りを変えると、その設定もレシピに記録されます。五線譜PNGにはガイド音符とBPMを渡し、曲が16小節を超える場合はページを指定します。流れる楽譜MP4には同じテイクのWAVと歌詞タイミングを使います。作例と操作手順は[日本語ガイド](guide/index.html#score-design)・[English guide](guide/en/index.html#score-design)、呼び出し例は[Visualカラオケスキル](../../.agents/skills/theoriacast-visual-karaoke/SKILL.md)にあります。

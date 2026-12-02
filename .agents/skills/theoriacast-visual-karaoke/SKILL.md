@@ -1,6 +1,6 @@
 ---
 name: theoriacast-visual-karaoke
-description: Generate TheoriaCast karaoke bar videos, scrolling staff videos, or transparent lyric overlays from existing Music guide notes, timed lyric cues, and karaoke WAV using the Visual MCP server.
+description: Generate TheoriaCast karaoke bar videos, scrolling staff videos, designed sheet-music PNG pages, or transparent lyric overlays from existing Music guide notes, timed lyric cues, and karaoke WAV using the Visual MCP server.
 ---
 
 # Generate karaoke videos
@@ -35,3 +35,13 @@ Use the Music shelf that owns the track. From the completed guide extract or edi
 4. Use `visual_get_karaoke_recipe` for provenance. For timing checks, select zero-based frames around lyric and note boundaries and call `visual_get_karaoke_frame`. Compare the plan with those frames decoded from the saved video. For a repeat, use `visual_replay_karaoke` and compare completed hashes. A passing replay requires the SHA-256 of the complete output file to match on the same host with the same renderer, FFmpeg/libass binary, font file and font environment. Sampled pixels can help diagnose a mismatch.
 
 The Visual API host needs a configured FFmpeg with the `ass` filter and a font file with the configured internal family name and glyph coverage for the lyrics. Use `Visual:KaraokeFFmpeg`, `Visual:KaraokeFont`, and `Visual:KaraokeFontFamily`. The same inputs can be selected under カラオケ動画 in Atelier. The generation output is separate from Music tracks and publication actions.
+
+## Designed scores (development branch)
+
+For one user request, call `visual_render_score` with the request below. Choose `paper` (practice sheet), `night` (stage) or `craft` (warm paper). Supply optional color overrides as #RRGGBB in `scoreDesign.background`, `grid`, `notes`, `lyricsColor` and `playhead`. Use `notehead: standard|round` and `border: none|rails`. The recipe freezes template ID, version, resolved style and drawing inputs. Use `visual_replay_karaoke` on its job ID to reproduce it.
+
+```json
+{"request":{"mode":"score-image","input":{"title":"Practice","bpm":120,"beatsPerBar":4,"notes":[{"start":0,"duration":1,"midi":64}]},"style":{"page":1,"scoreDesign":{"template":"craft","notes":"#492D26","border":"rails"}}},"waitSeconds":20}
+```
+
+A PNG page holds up to 16 bars in four rows. Keep the take’s BPM and meter. Omit the WAV for PNG; lyrics are optional. For MP4 change mode to `score`, supply the matching lyrics and staged WAV, and omit page. Return the completed job’s SHA-256 and download path. The `image.bytes` field contains base64 for a PNG small enough to fit a chunk. For larger outputs download chunks via `visual_read_karaoke_video`. If the time budget expires, poll the returned job ID. If it failed, report its error. For an older untemplated rendering, replay the original recipe.

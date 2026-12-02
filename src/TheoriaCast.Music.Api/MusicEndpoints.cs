@@ -110,7 +110,9 @@ internal sealed class MusicEndpoints(MusicStore store, ILogger<MusicEndpoints> l
                     return Accepted(store.Submit(new("edit",theme:name+" の使用曲",source:(await Body<WorkTrack>()).track,work:name,assign_only:true)));
                 case "ask": return Result(store.Ask(await Body<StudioQuestion>()));
                 case "consultation": return Result(store.ConsultationById(id));
-                case "decide": return Result(store.Decide(id,(await Body<StudioDecision>()).decision));
+                case "decide":
+                    var decision = await Body<StudioDecision>();
+                    return Result(store.Decide(id, decision.decision, decision.applied_fields));
                 case "demand": return Result(new {pending=store.Pending(request.RouteValues["node"])});
                 case "poll": return Result(store.Poll(await Body<NodeReport>(),bool.TryParse(request.Query.GetValueOrDefault("claim"),out var claim)&&claim));
                 case "progress": store.Progress(id,await Body<Update>());return new(200);

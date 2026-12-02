@@ -12,6 +12,8 @@
   let current = null;
   let requestId = null;
   let waiting = false;
+  let remeasure = null;
+  let measureTimer;
 
   function draft() {
     return Object.fromEntries(Object.keys(fields).map(key => {
@@ -52,6 +54,7 @@
       try { await fn(); } catch (e) { status.textContent = e.message; } finally { button.disabled = false; }
     };
     preview.append(button);
+    return button;
   }
   function same(key,a,b) {
     if(key==="readings"){
@@ -61,10 +64,12 @@
     if(typeof a==="string" && typeof b==="string")return a.replace(/\r\n?/g,"\n")===b.replace(/\r\n?/g,"\n");
     return a===b;
   }
-  function decide(id,decision) {
-    return api("/studio/requests/" + id + "/decision", "POST", {decision});
+  function decide(id,decision,applied_fields) {
+    return api("/studio/requests/" + id + "/decision", "POST", {decision,applied_fields});
   }
   function show(record) {
+    clearTimeout(measureTimer);
+    remeasure=null;
     current = record;
     preview.replaceChildren();
     if (record.status === "waiting") {
@@ -87,39 +92,64 @@
       preview.append(el("p", record.reply));
       const changes = Object.entries(record.changes || {}).filter(([key, value]) =>
         Object.hasOwn(fields,key) && value!=null && !same(key,record.draft[key],value));
+      const selected=new Map(changes);
+      const choices=[];
       for (const [key, value] of changes) {
         const row = el("details");
         row.open = true;
-        row.append(el("summary", fields[key]), el("p", window.musicText("相談時　")),el("pre",describe(key,record.draft[key])),
+        row.append(el("summary", fields[key]));
+        if (record.diagnosis) {
+          const label=el("label"), pick=el("input");
+          pick.type="checkbox";pick.checked=true;pick.value=key;
+          label.append(pick,window.musicText("採用する項目")+" · "+fields[key]);row.append(label);
+          choices.push(pick);
+        }
+        row.append(el("p", window.musicText("相談時　")),el("pre",describe(key,record.draft[key])),
           el("p", window.musicText("提案　")),el("pre",describe(key,value)));
         preview.append(row);
       }
+      let measure=()=>{};
       if(record.diagnosis && changes.length){
         const measured=el("details"),content=el("div");
         measured.append(el("summary",window.musicText("提案後の音数・モーラ密度")),content);
         preview.append(measured);
-        const revised={...record.draft,...Object.fromEntries(changes)};
-        api("/composition/diagnose","POST",{draft:revised,extended:true}).then(report=>{
-          if(current?.id===record.id && measured.isConnected)window.renderVocalDiagnosis?.(content,report);
-        }).catch(e=>{content.textContent=e.message;});
+        let revision=0;
+        measure=()=>{
+          const version=++revision;
+          content.replaceChildren();
+          let revised;
+          try { revised={...draft(),...Object.fromEntries(selected)}; }
+          catch(e){ content.textContent=e.message;return; }
+          api("/composition/diagnose","POST",{track_id:record.diagnosis.meta?.track_id,draft:revised,extended:true}).then(report=>{
+            if(version===revision && measured.isConnected)window.renderVocalDiagnosis?.(content,report);
+          }).catch(e=>{if(version===revision)content.textContent=e.message;});
+        };
+        remeasure=measure;
+        measure();
       }
-      control(changes.length ? window.musicText("この提案を下書きに使う") : window.musicText("確認した"), async () => {
+      const apply=control(changes.length ? window.musicText("この提案を下書きに使う") : window.musicText("確認した"), async () => {
         const values = draft();
-        const conflicts = changes.filter(([k,v]) => !same(k,values[k],record.draft[k]) && !same(k,values[k],v));
+        const accepted=[...selected];
+        const conflicts = accepted.filter(([k,v]) => !same(k,values[k],record.draft[k]) && !same(k,values[k],v));
         if (conflicts.length) {
           status.textContent = conflicts.map(([k]) => fields[k]).join(window.musicText("、")) + window.musicText("は相談の後で編集されました。今の下書きで改めて相談できます。");
           return;
         }
         form.inert = question.inert = true;
         try {
-          const result = await decide(record.id,"applied");
-          for (const [k,v] of changes) setField(k,v);
+          const result = await decide(record.id,"applied",accepted.length ? accepted.map(([k])=>k) : undefined);
+          for (const [k,v] of accepted) setField(k,v);
           kindChanged();
           form.dispatchEvent(new Event("input",{bubbles:true}));
           remember();
           show(result);
         } finally { form.inert = question.inert = false; }
       });
+      for(const pick of choices)pick.onchange=()=>{
+        if(pick.checked)selected.set(pick.value,record.changes[pick.value]);else selected.delete(pick.value);
+        apply.disabled=selected.size===0;
+        measure();
+      };
     } else {
       status.textContent = record.status === "applied" ? window.musicText("提案を確認しました。下書きはこのまま編集・予約できます。") : window.musicText("相談を閉じました。");
       return;
@@ -160,7 +190,11 @@
       kindChanged();
     }
   } catch { sessionStorage.removeItem(storageKey); }
-  form.addEventListener("input", ()=>{try{remember();}catch{/* Allow incomplete reading input while typing. */}});
+  form.addEventListener("input", ()=>{
+    try{remember();}catch{/* Allow incomplete reading input while typing. */}
+    clearTimeout(measureTimer);
+    if(remeasure)measureTimer=setTimeout(()=>remeasure?.(),200);
+  });
   question.addEventListener("input", remember);
   poll();
   window.setInterval(poll, 1500);

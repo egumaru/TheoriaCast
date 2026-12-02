@@ -5,12 +5,13 @@ namespace TheoriaCast.Music.Api;
 
 public sealed partial class MusicStore
 {
-    private const string ConsultationSelect = "SELECT id,status,question,draft,reply,changes,created,diagnosis FROM consultations";
+    private const string ConsultationSelect = "SELECT id,status,question,draft,reply,changes,created,diagnosis,applied_fields FROM consultations";
 
     private static Consultation ReadConsultation(SqliteDataReader r) => new(
         r.GetString(0), r.GetString(1), r.GetString(2), JsonSerializer.Deserialize<DraftFields>(r.GetString(3))!,
         r.IsDBNull(4) ? null : r.GetString(4), r.IsDBNull(5) ? null : JsonSerializer.Deserialize<DraftFields>(r.GetString(5)),
-        r.GetString(6),r.IsDBNull(7)?null:System.Text.Json.Nodes.JsonNode.Parse(r.GetString(7))?.AsObject());
+        r.GetString(6),r.IsDBNull(7)?null:System.Text.Json.Nodes.JsonNode.Parse(r.GetString(7))?.AsObject(),
+        r.IsDBNull(8)?null:JsonSerializer.Deserialize<string[]>(r.GetString(8)));
 
     public List<Consultation> OpenConsultations()
     {
@@ -54,15 +55,30 @@ public sealed partial class MusicStore
         return ConsultationById(id);
     }
 
-    public Consultation Decide(string id, string decision)
+    public Consultation Decide(string id, string decision, string[]? appliedFields = null)
     {
         if (decision is not ("applied" or "closed")) throw new ArgumentException("提案の扱いを選んでください。");
         using var db = Open();
-        using var cmd = Command(db, """
-            UPDATE consultations SET status=$p1 WHERE id=$p0 AND
-              (status=$p1 OR status='suggested' OR (status='waiting' AND $p1='closed'))
-            """, id, decision);
-        if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("この相談の状態が変わりました。");
+        using var tx = db.BeginTransaction();
+        var record = Read(db, ConsultationSelect + " WHERE id=$p0", ReadConsultation, id).SingleOrDefault()
+            ?? throw new KeyNotFoundException();
+        if (appliedFields != null)
+        {
+            var proposed = JsonSerializer.SerializeToNode(record.changes)?.AsObject();
+            if (decision != "applied" || appliedFields.Length == 0 ||
+                appliedFields.Any(k => string.IsNullOrEmpty(k) || proposed?[k] == null) ||
+                appliedFields.Distinct(StringComparer.Ordinal).Count() != appliedFields.Length)
+                throw new ArgumentException("採用する提案項目を確認してください。");
+            appliedFields = appliedFields.Order(StringComparer.Ordinal).ToArray();
+        }
+        if (record.status == decision &&
+            (appliedFields == null ? record.applied_fields == null : record.applied_fields?.SequenceEqual(appliedFields) == true))
+            return record;
+        if (record.status != "suggested" && !(record.status == "waiting" && decision == "closed"))
+            throw new InvalidOperationException("この相談の状態が変わりました。");
+        Run(db, "UPDATE consultations SET status=$p1, applied_fields=$p2 WHERE id=$p0",
+            id, decision, appliedFields == null ? null : JsonSerializer.Serialize(appliedFields));
+        tx.Commit();
         return ConsultationById(id);
     }
 }

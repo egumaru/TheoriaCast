@@ -22,19 +22,39 @@ internal sealed class KaraokeLibrary(VisualStore chunks, KaraokeEncoder encoder,
         var style = ValidateStyle(request.Mode, request.Style ?? new());
         var lyrics = input.Srt is null ? input.Lyrics : input.Lyrics is null ? KaraokeSrt.Parse(input.Srt)
             : throw new ArgumentException("歌詞は SRT か JSON のどちらか一方で指定してください。");
+        var still = request.Mode == "score-image";
+        if (still) lyrics ??= [];
         var score = input.Notes ?? [];
         if (string.IsNullOrWhiteSpace(input.Title) || input.Title.Length > 160 ||
-            input.TrackId is { Length: > 160 } || lyrics is not { Length: > 0 and <= 2400 } ||
+            input.TrackId is { Length: > 160 } || lyrics is null || lyrics.Length > 2400 || !still && lyrics.Length == 0 ||
             score.Length > 24000 || request.Mode != "lyrics" && score.Length == 0 ||
             input.Bpm is < 20 or > 350 || input.BeatsPerBar is < 1 or > 12)
             throw new ArgumentException("曲名、ガイド譜、歌詞キュー、テンポを確認してください。");
 
         var runtime = encoder.Fingerprint();
-        var audio = input.Audio ?? throw new ArgumentException("WAV 音源が必要です。");
-        var seconds = await ImportAudio(audio, ValidateTiming, cancellationToken);
-        var recipe = new KaraokeRecipe(request.Mode, input.Title.Trim(), input.TrackId, audio.Sha256, seconds,
+        decimal seconds;
+        string? audioHash = null;
+        if (still)
+        {
+            if (input.Bpm == null || input.Audio != null || score.Any(n => n == null || n.Start is < 0 or > 1200 || n.Duration is < .01m or > 1200))
+                throw new ArgumentException("静止画には音符とBPMを指定し、WAVは省略してください。");
+            seconds = score.Max(n => n.Start + n.Duration);
+            if (lyrics.Any(c => c == null || c.End > 1200)) throw new ArgumentException("歌詞の時刻を確認してください。");
+            seconds = Math.Max(seconds, lyrics.Select(c => c.End).DefaultIfEmpty().Max());
+            var pageStart = (style.Page - 1) * ScoreTemplates.BarsPerRow * ScoreTemplates.RowsPerPage * input.BeatsPerBar * 60m / input.Bpm.Value;
+            if (seconds > 1200 || pageStart >= seconds) throw new ArgumentException("譜面のページまたは尺が範囲外です。");
+            ValidateTiming(seconds);
+        }
+        else
+        {
+            var audio = input.Audio ?? throw new ArgumentException("WAV 音源が必要です。");
+            seconds = await ImportAudio(audio, ValidateTiming, cancellationToken);
+            audioHash = audio.Sha256;
+        }
+        var recipe = new KaraokeRecipe(request.Mode, input.Title.Trim(), input.TrackId, audioHash, seconds,
             score, lyrics.Select(cue => cue with { Text = cue.Text.Replace("\r\n", "\n").Replace('\r', '\n').Trim() }).ToArray(),
-            input.Bpm, input.BeatsPerBar, style, runtime.Engine, runtime.Ffmpeg, runtime.Font, runtime.Family, (int)Math.Ceiling(seconds * style.Fps));
+            input.Bpm, input.BeatsPerBar, style, style.ScoreDesign==null ? runtime.Engine : KaraokeEncoder.ScoreEngine,
+            runtime.Ffmpeg, runtime.Font, runtime.Family, still ? 1 : (int)Math.Ceiling(seconds * style.Fps));
         return Queue(recipe, null);
 
         void ValidateTiming(decimal duration) => ValidateTimeline(lyrics, score, duration);
@@ -63,7 +83,9 @@ internal sealed class KaraokeLibrary(VisualStore chunks, KaraokeEncoder encoder,
 
     private static KaraokeStyle ValidateStyle(string mode, KaraokeStyle style)
     {
-        if (mode is not ("bars" or "score" or "lyrics")) throw new ArgumentException("表示方式を確認してください。");
+        if (mode is not ("bars" or "score" or "score-image" or "lyrics") || style.Page is < 1 or > 512 || mode != "score-image" && style.Page != 1)
+            throw new ArgumentException("表示方式とページ番号を確認してください。");
+        style = ScoreTemplates.Apply(style, mode);
         var lyrics = style.Lyrics ?? (mode == "score" ? "underline" : mode == "lyrics" ? "follow" : "preview");
         var lines = style.Lines ?? (lyrics == "preview" ? 2 : 1);
         if (lyrics is not ("preview" or "underline" or "follow") || lines is < 1 or > 2 ||
@@ -169,7 +191,7 @@ internal sealed class KaraokeLibrary(VisualStore chunks, KaraokeEncoder encoder,
         return Path.Combine(JobsPath, guid.ToString("N"));
     }
 
-    private static string Extension(string mode) => mode == "lyrics" ? "mov" : "mp4";
+    private static string Extension(string mode) => mode switch { "lyrics" => "mov", "score-image" => "png", _ => "mp4" };
     private static T Read<T>(string path) where T : class
     {
         try
@@ -191,7 +213,7 @@ internal sealed class KaraokeLibrary(VisualStore chunks, KaraokeEncoder encoder,
         try
         {
             var job = Read<KaraokeJob>(Path.Combine(path, "job.json"));
-            if (job.Id != id || job.Mode is not ("bars" or "score" or "lyrics") || string.IsNullOrWhiteSpace(job.Title) ||
+            if (job.Id != id || job.Mode is not ("bars" or "score" or "lyrics" or "score-image") || string.IsNullOrWhiteSpace(job.Title) ||
                 !VisualWorkQueue.Pending(job.State) && job.State is not ("done" or "failed") || job.Attempts < 0)
                 throw new InvalidDataException();
             return job;
@@ -214,7 +236,12 @@ internal sealed class KaraokeLibrary(VisualStore chunks, KaraokeEncoder encoder,
             .Select(path => Job(Path.GetFileName(path))).OrderByDescending(job => job.CreatedAt).ToArray()
         : [];
     public KaraokeJob Replay(string id) => Queue(Recipe(id), id);
-    public KaraokeFrame Frame(string id, int frame) => new KaraokeScene(Recipe(id)).Frame(frame);
+    public KaraokeFrame Frame(string id, int frame)
+    {
+        var recipe = Recipe(id);
+        if (recipe.Mode == "score-image") throw new ArgumentException("静止画はPNGで確認してください。");
+        return new KaraokeScene(recipe).Frame(frame);
+    }
 
     private KaraokeJob Queue(KaraokeRecipe recipe, string? parentId)
     {
@@ -232,7 +259,7 @@ internal sealed class KaraokeLibrary(VisualStore chunks, KaraokeEncoder encoder,
         var job = Job(id);
         if (job.State != "done") throw new VisualConflict("動画はまだ書き出されていません。");
         return (File.OpenRead(Path.Combine(DirectoryFor(id), "result." + Extension(job.Mode))),
-            job.Mode == "lyrics" ? "video/quicktime" : "video/mp4");
+            job.Mode switch { "lyrics" => "video/quicktime", "score-image" => "image/png", _ => "video/mp4" });
     }
 
     public async Task<KaraokeVideoChunk> ReadVideo(string id, long offset, int count, CancellationToken cancellationToken)
@@ -273,7 +300,7 @@ internal sealed class KaraokeLibrary(VisualStore chunks, KaraokeEncoder encoder,
         }
         finally
         {
-            foreach (var name in new[] { "fonts", "render.tmp.mp4", "render.tmp.mov" })
+            foreach (var name in new[] { "fonts", "render.tmp.mp4", "render.tmp.mov", "render.tmp.png" })
             {
                 var temporary = Path.Combine(path, name);
                 try
@@ -292,7 +319,7 @@ internal sealed class KaraokeLibrary(VisualStore chunks, KaraokeEncoder encoder,
             var ext = Extension(job.Mode);
             var final = Path.Combine(path, "result." + ext);
             var recipe = Recipe(job.Id);
-            var temp = await encoder.Render(path, AudioPath(recipe.AudioSha256), ext, recipe, ct);
+            var temp = await encoder.Render(path, recipe.AudioSha256 is { } hash ? AudioPath(hash) : null, ext, recipe, ct);
             File.Move(temp, final, overwrite: true);
             using var video = File.OpenRead(final);
             var sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(video, ct));
