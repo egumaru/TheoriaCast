@@ -6,24 +6,30 @@ Relayは命令を中継するが、実行の最終権限は常にEdgeに残る�
 
 ## TheoriaCast.Music
 
-TheoriaCast is an integrated broadcasting environment under development. Music is its independently distributed composition tool. Install the API alongside your own generation engine on a local or cloud GPU, then import the server's connection file into Sound Atelier.
+TheoriaCast is an integrated broadcasting environment under development. Sound Atelier 0.2.5 is the stable release of its composition tool. Install the API alongside your own generation engine on a local or cloud GPU, then import the server's connection file into Sound Atelier.
 
-TheoriaCast 本体は開発中です。付属の作曲ツール Music を先行して配布します。手元またはクラウドの GPU 機にエンジンと API を用意し、Atelier に接続ファイルを読み込みます。
+TheoriaCast 本体は開発中です。付属の作曲ツール「音のアトリエ」は0.2.5正式版を公開しています。手元またはクラウドの GPU 機にエンジンと API を用意し、Atelier に接続ファイルを読み込みます。
 
-- [日本語インストールガイドと操作マニュアル](src/TheoriaCast.Music/README.md)
-- [English installation and user guide](src/TheoriaCast.Music/README.en.md)
-- [Windows / Linux releases](https://github.com/egumaru/TheoriaCast/releases)
+- [日本語インストールガイドと操作マニュアル](https://github.com/egumaru/TheoriaCast/blob/docs/atelier-0.2.5-guides/src/TheoriaCast.Music/README.md)
+- [English installation and user guide](https://github.com/egumaru/TheoriaCast/blob/docs/atelier-0.2.5-guides/src/TheoriaCast.Music/README.en.md)
+- [Windows / Linux releases](https://github.com/egumaru/TheoriaCast/releases/tag/atelier-v0.2.5)
 - [Review and verification / レビュー対応](src/TheoriaCast.Music/REVIEW.md)
-- [Codex and Claude Code composition and editing skill](.agents/skills/theoriacast-music/SKILL.md)
+- [Codex and Claude Code composition and editing skill](https://github.com/egumaru/TheoriaCast/blob/docs/atelier-0.2.5-guides/.agents/skills/theoriacast-music/SKILL.md)
 - [公式サイト / Official site](https://theoriacast.online/)
+
+## 取扱説明書と用途別ガイド / User manuals and workflows
+
+- 音のアトリエ 0.2.5 正式版 · Sound Atelier — [操作ガイド](https://theoriacast.online/guide/) · [用途別ガイド](https://theoriacast.online/guide/use-cases/) · [English workflows](https://theoriacast.online/guide/en/use-cases/)
+- 素材のアトリエ 0.2.5-preview.1 · Visual Atelier — [画面で見る使い方](https://theoriacast.online/guide/visual/) · [English user manual](https://theoriacast.online/guide/visual/en/)
+- [日英マニュアル・スキル一式 ZIP / Download offline manuals and skills](https://theoriacast.online/guide/downloads/TheoriaCast-Atelier-Guides-0.2.5.zip)
 
 ## TheoriaCast.Contracts
 
 The shared C# data contracts for Unity and .NET are available as **org.theoriacast.contracts 1.0.0**. Unity と .NET の間でシーン、アクション、レンダラーの状態を交換するための共通型定義です。 [Installation and usage / 導入手順](src/TheoriaCast.Contracts/README.md)
 
-### Build and test
+## Build and test
 
-Use the .NET 10 SDK. The API uses the AIKernel 0.1.4 distributed hosting provider.
+The commands below apply to this branch. For the stable Music 0.2.5 sources and their public NuGet dependencies, build the [atelier-v0.2.5 tag](https://github.com/egumaru/TheoriaCast/tree/atelier-v0.2.5) with the SDK in its `global.json`.
 
 ```sh
 dotnet restore TheoriaCast.Music.slnx
