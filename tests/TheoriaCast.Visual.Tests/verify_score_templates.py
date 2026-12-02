@@ -113,8 +113,9 @@ def verify(args, folder):
         assert design["scoreDesign"]["border"]=="rails" and design["notes"]=="#FF1111" and design["page"]==2
         assert finish(server,server.mcp("replay_karaoke",id=job["id"])["id"])["videoSha256"]==job["videoSha256"]
         full=server.mcp("render_score", request={"mode":"score-image","input":practice_sheet(),
-                    "style":{"width":1920,"height":1080}},waitSeconds=60)
-        check_downbeats(server.directory/"karaoke/jobs"/full["job"]["id"]/"render.ass")
+                    "style":{"width":1920,"height":1080}},waitSeconds=0)
+        full_job = finish(server, full["job"]["id"])
+        check_downbeats(server.directory/"karaoke/jobs"/full_job["id"]/"render.ass")
         print("PASS: six template outputs, seven identical replays, PNG pixels, page 2 and style overrides.",flush=True)
     finally:
         server.stop()

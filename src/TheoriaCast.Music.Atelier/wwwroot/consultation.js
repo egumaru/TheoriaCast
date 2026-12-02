@@ -149,7 +149,7 @@
       const apply=control(changes.length ? window.musicText("この提案を下書きに使う") : window.musicText("確認した"), async () => {
         const values = draft();
         const accepted=[...selected];
-        if (record.diagnosis && accepted.length === 0) return;
+        if (record.diagnosis && changes.length > 0 && accepted.length === 0) return;
         const conflicts = accepted.filter(([k,v]) => !same(k,values[k],record.draft[k]) && !same(k,values[k],v));
         if (conflicts.length) {
           status.textContent = conflicts.map(([k]) => fields[k]).join(window.musicText("、")) + window.musicText("は相談の後で編集されました。今の下書きで改めて相談できます。");
@@ -165,7 +165,7 @@
           remember();
           show(result);
         } finally { preview.inert = form.inert = question.inert = false; }
-      }, () => !record.diagnosis || selected.size > 0);
+      }, () => !record.diagnosis || changes.length === 0 || selected.size > 0);
       for(const pick of choices)pick.onchange=()=>{
         if(pick.checked)selected.set(pick.value,record.changes[pick.value]);else selected.delete(pick.value);
         sessionStorage.setItem(selectionKey, JSON.stringify([...selected.keys()]));

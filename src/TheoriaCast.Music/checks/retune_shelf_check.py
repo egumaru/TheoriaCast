@@ -20,14 +20,32 @@ def verify(page, client, track_id, score):
     card.get_by_text("この楽譜で歌い直す", exact=True).click()
     form = page.locator("#composeForm")
     expect(form.locator("[name=score_abc]")).to_have_value(score)
-    page.locator("#checkVocalScore").click()
-    with page.expect_response(lambda r:r.url.endswith("/studio/requests") and r.request.method=="POST") as response:
-        page.get_by_text("この診断で歌詞を相談",exact=True).click()
-    request = response.value.json()
-    assert request["diagnosis"]["meta"]["track_id"] == track_id
+    def open_consultation():
+        page.locator("#checkVocalScore").click()
+        with page.expect_response(lambda r:r.url.endswith("/studio/requests") and r.request.method=="POST") as response:
+            page.get_by_text("この診断で歌詞を相談",exact=True).click()
+        record = response.value.json()
+        assert record["diagnosis"]["meta"]["track_id"] == track_id
+        return record
+
+    preview = page.locator("#studioPreview")
+    original = form.locator("[name=lyrics]").input_value()
+    for proposal in ({}, {"changes": {}}, {"changes": {"lyrics": original}}):
+        record = open_consultation()
+        client.tool("suggest_in_studio", id=record["id"], reply="現在の歌詞で歌えます。", **proposal)
+        confirm = preview.get_by_role("button", name="確認した", exact=True)
+        expect(confirm).to_be_enabled()
+        with page.expect_response(lambda r:r.url.endswith(f"/{record['id']}/decision")) as response:
+            confirm.click()
+        assert response.value.ok
+        saved = client.tool("get_studio_request", id=record["id"])
+        assert saved["status"] == "applied" and saved.get("applied_fields") is None
+        expect(form.locator("[name=lyrics]")).to_have_value(original)
+        expect(form.locator("[name=score_abc]")).to_have_value(score)
+
+    request = open_consultation()
     proposed = {"lyrics":"[Verse]\nあさゆめみるよる", "score_abc":score.replace("L:1/4","L:1/8").replace("CDEF","CDEFGABc")}
     client.tool("suggest_in_studio", id=request["id"], reply="歌詞と旋律を確認", changes=proposed)
-    preview = page.locator("#studioPreview")
     preview.get_by_text("提案後の音数・モーラ密度",exact=True).click()
     measures = preview.locator(".vocal-measurements")
     expect(measures).to_contain_text("密度 1（未較正）")
@@ -90,7 +108,7 @@ def verify(page, client, track_id, score):
     page.reload()
     expect(preview).to_contain_text("採用項目の個別記録はありません。")
     assert client.tool("list_jobs")==jobs
-    print("PASS: shelf diagnosis, measured densities 1 → 2 → 4, surviving edits/selections, concurrent and legacy decisions, no generation.")
+    print("PASS: advice-only, empty and identical proposals acknowledged, all-unchecked submission blocked, densities 1 → 2 → 4, edits preserved, concurrent and legacy decisions, no generation.")
 
 
 def main():

@@ -32,13 +32,24 @@ def legacy_outputs(server, source, audio):
     return {"ffmpeg": recipe["ffmpegSha256"], "font": recipe["fontSha256"], "versions": result}
 
 
+def compare_render_hash(label, actual_hash, expected_hash, ffmpeg, font, baseline):
+    differences = []
+    for name, actual in (("ffmpeg", ffmpeg), ("font", font)):
+        if actual != baseline[name]:
+            differences.append(f"{name}: expected {baseline[name]}, found {actual}")
+    if differences:
+        print(f"SKIP {label} SHA-256 comparison ({'; '.join(differences)})", flush=True)
+        return
+    assert actual_hash == expected_hash, (label, actual_hash, expected_hash)
+
+
 def check_legacy(server, source, audio):
     expected = json.loads(Path(__file__).with_name("score-replay-baseline.json").read_bytes())
     actual = legacy_outputs(server, source, audio)
     for version, output in actual["versions"].items():
         assert output["ass"] == expected["versions"][version]["ass"], (version, output)
-        if (actual["ffmpeg"], actual["font"]) == (expected["ffmpeg"], expected["font"]):
-            assert output["mp4"] == expected["versions"][version]["mp4"], (version, output)
+        compare_render_hash(f"legacy /{version} MP4", output["mp4"], expected["versions"][version]["mp4"],
+                            actual["ffmpeg"], actual["font"], expected)
     print("Legacy score replay:", actual, flush=True)
 
 
@@ -50,5 +61,5 @@ def check_previous_sheet(server, job, design):
     recipe["engine"] = "theoriacast-karaoke-ass/3"
     path.write_text(json.dumps(recipe), encoding="utf-8")
     replay = finish(server, server.mcp("replay_karaoke", id=job["id"])["id"])
-    if (recipe["ffmpegSha256"],recipe["fontSha256"]) == (baseline["ffmpeg"],baseline["font"]):
-        assert replay["videoSha256"] == baseline["sheetsV3"][design]
+    compare_render_hash(f"legacy /3 {design} PNG", replay["videoSha256"], baseline["sheetsV3"][design],
+                        recipe["ffmpegSha256"], recipe["fontSha256"], baseline)
