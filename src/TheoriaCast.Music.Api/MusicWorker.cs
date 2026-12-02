@@ -111,7 +111,7 @@ internal sealed class MusicWorker(WorkerNode node,string config,HttpClient api)
         var folder=Directory.CreateDirectory(Path.Combine(scratch,"take-"+Guid.NewGuid().ToString("N"))).FullName;
         try
         {
-            var profilePath=node.vocal_profile!=null && job.spec.type is ("generate_vocal" or "regen_reading_fix")?node.vocal_profile:config;
+            var profilePath=node.vocal_profile!=null && job.spec.type is ("generate_vocal" or "regen_reading_fix" or "retake_section")?node.vocal_profile:config;
             var profile=profilePath==config?node:WorkerNode.Load(profilePath);
             if (profile.gpu!=node.gpu || profile.node!=node.node) throw new InvalidDataException("歌用の GPU 設定を確認してください。");
             var command=profile.Renderer(profilePath);
@@ -192,7 +192,7 @@ internal sealed class MusicWorker(WorkerNode node,string config,HttpClient api)
         var parents = spec.type switch {
             "mix" => spec.clips!.Select(clip => clip.track),
             "edit" when spec.replacement is {} donor => new[] {spec.source!, donor},
-            "edit" or "regen_reading_fix" => new[] {spec.source!},
+            "edit" or "regen_reading_fix" or "retake_section" => new[] {spec.source!},
             _ => Enumerable.Empty<string>()
         };
         foreach (var id in parents.Distinct())

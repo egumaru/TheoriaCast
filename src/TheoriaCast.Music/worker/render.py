@@ -240,7 +240,11 @@ def main():
             "gpu":c["gpu"],"processing":[],"generation":s,"lyrics_ref":None,"seed":None,"lyrics":s["lyrics"],
             "prompt":s["theme"],"params":s,"readings":s.get("readings") or {}}
     progress(5,"曲を準備しています")
-    if s["type"] in ("mix","edit"):
+    if s["type"]=="retake_section":
+        from vocal_block_retake import record
+        meta,cues=record(c,s,ff,master,folder,seed,generate,media,get_input,transcribe)
+        origin.update(meta)
+    elif s["type"] in ("mix","edit"):
         parent,parents,cues=edit(c,s,ff,master) if s["type"]=="edit" else mix(c,s,ff,master)
         for k in ("model","model_version","components","source_versions","renderer","license","generation","lyrics","readings","seed","singing_check"):
             if k in parent:

@@ -1,5 +1,7 @@
 # 音のアトリエで作曲・修正する
 
+歌詞を譜面に合わせる相談では、まず `diagnose_vocal_take({"input":{"id":"テイクID"}})` を呼ぶ。生成前は `id` の代わりに `job` と `score_abc` を渡す。歌詞行とセクションの対応が分かれば `section_lines` で指定する。譜面の出所、音数、モーラ密度、宣言尺の矛盾、未確認の箇所を説明し、採用の判断は作者に委ねる。
+
 Codex・Claude Code はどちらも同じ Atelier の MCP に接続する。v0.1.0 の相談画面には「Codex と一緒に考える」と表示される。各クライアントのスキル配置先と接続コマンドは[初期設定と相談例](https://theoriacast.online/guide/#assistants)を参照。
 
 Atelier が選択しているサーバーを使う。GUI の相談は共有された ID を `get_studio_request` で読み、テーマ、歌詞、本人の希望を確認する。`suggest_in_studio` の `reply` は相談者の言語で書き、`changes` には変更する欄だけを入れる。指示書の提案には `prompt_md` を使う。相談者は画面で内容を確認し、適用・作曲予約できる。

@@ -2,6 +2,8 @@
 
 [English](README.en.md) · [公式サイト](https://theoriacast.online/) · [GitHub Releases](https://github.com/egumaru/TheoriaCast/releases)
 
+歌のABC譜、モーラ密度、指定尺を検査するAPIとMCP操作は [歌の譜面を診断する](api-guide/vocal-diagnosis.md) を参照してください。
+
 TheoriaCast の配信に使う BGM と歌を作る付属ツールです。GPU 機で作曲エンジンと API を起動し、利用端末の Atelier に接続ファイルを読み込みます。GPU 機は手元の PC、LAN 内の別の PC、クラウドの GPU サーバーのいずれでも利用できます。API と Atelier を同一の PC で使うこともできます。
 
 ## ダウンロードとインストール

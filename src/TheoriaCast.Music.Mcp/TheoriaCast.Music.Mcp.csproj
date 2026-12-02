@@ -3,7 +3,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../TheoriaCast.Music/TheoriaCast.Music.csproj" />
-    <PackageReference Include="AIKernel.Abstractions" Version="[0.1.4]" />
+    <PackageReference Include="AIKernel.Abstractions" Version="[0.3.0]" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="10.8.3" />
   </ItemGroup>
 </Project>

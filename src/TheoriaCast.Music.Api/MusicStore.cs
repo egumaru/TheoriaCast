@@ -9,9 +9,10 @@ public sealed partial class MusicStore : IMusicLibrary
     public readonly string Root;
     private readonly string connection;
     private readonly IReadOnlyDictionary<string,string[]> capabilities;
-    public MusicStore(string root, IReadOnlyDictionary<string,string[]>? capabilities=null)
+    public MusicStore(string root, IReadOnlyDictionary<string,string[]>? capabilities=null, CreatorAudio? creatorAudio=null)
     {
         Root = Path.GetFullPath(root);
+        creator=creatorAudio;
         this.capabilities=capabilities??new Dictionary<string,string[]>();
         Directory.CreateDirectory(Root);
         Delivery.CleanPartialFiles(new DirectoryInfo(Path.Combine(Root,"partial")));
@@ -26,6 +27,9 @@ public sealed partial class MusicStore : IMusicLibrary
             CREATE TABLE IF NOT EXISTS tracks(id TEXT PRIMARY KEY, title TEXT, folder TEXT, origin TEXT,
               status TEXT DEFAULT 'pending', favorite INTEGER DEFAULT 0);
             CREATE TABLE IF NOT EXISTS nodes(id TEXT PRIMARY KEY, report TEXT, seen INTEGER);
+            CREATE TABLE IF NOT EXISTS creator_exports(id TEXT PRIMARY KEY,track TEXT NOT NULL,sha TEXT NOT NULL,
+              request TEXT NOT NULL,preset TEXT,state TEXT NOT NULL,created TEXT NOT NULL,error TEXT,recipe TEXT,model TEXT);
+            CREATE INDEX IF NOT EXISTS creator_export_tracks ON creator_exports(track);
             CREATE TABLE IF NOT EXISTS works(name TEXT PRIMARY KEY, track TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS pending_exports(track TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS consultations(
@@ -35,6 +39,8 @@ public sealed partial class MusicStore : IMusicLibrary
         cmd.ExecuteNonQuery();
         using (var migration=db.BeginTransaction())
         {
+            if(Value(db,"SELECT 1 FROM pragma_table_info('consultations') WHERE name='diagnosis'")==null)
+                Run(db,"ALTER TABLE consultations ADD COLUMN diagnosis TEXT");
             if (Value(db,"SELECT 1 FROM pragma_table_info('jobs') WHERE name='attempts'")==null)
                 Run(db,"ALTER TABLE jobs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0");
             foreach (var table in new[]{"jobs","tracks","works"})
@@ -71,6 +77,11 @@ public sealed partial class MusicStore : IMusicLibrary
         """);
     private static string Id() => Guid.NewGuid().ToString("N");
     public Job Submit(JobSpec input)
+    {
+        if(input.vocal_retake!=null || input.type=="retake_section")throw new ArgumentException("部分再歌唱は元テイクと小節を指定してください。");
+        return SubmitPrepared(input);
+    }
+    private Job SubmitPrepared(JobSpec input)
     {
         var s = (input with { type = input.type switch { "bgm"=>"generate_bgm","vocal"=>"generate_vocal",_=>input.type } }).Check();
         using var db = Open();
@@ -123,7 +134,7 @@ public sealed partial class MusicStore : IMusicLibrary
             if (capabilities.TryGetValue(node,out var types)) return types.Contains(s.type);
             return Value(db,"SELECT 1 FROM nodes,json_each(nodes.report,'$.types') j WHERE nodes.id=$p0 AND j.value=$p1",node,s.type)!=null;
         }
-        var order=s.preferred_node!=null?new[]{s.preferred_node}:s.type is "generate_vocal" or "regen_reading_fix"?new[]{"B","A"}:new[]{"A","B"};
+        var order=s.preferred_node!=null?new[]{s.preferred_node}:s.type is "generate_vocal" or "regen_reading_fix" or "retake_section"?new[]{"B","A"}:new[]{"A","B"};
         var role=order.FirstOrDefault(Supports)??throw new ArgumentException("この種類の曲を処理するエンジンが設定されていません。");
         var id = Id();
         Run(db,"INSERT INTO jobs(id,spec,state,created,priority,role) VALUES($p0,$p1,'queued',$p2,$p3,$p4)",
@@ -230,6 +241,8 @@ public sealed partial class MusicStore : IMusicLibrary
         {
             var track=Read(db,"SELECT * FROM tracks WHERE id=$p0",ToTrack,id).SingleOrDefault() ?? throw new KeyNotFoundException();
             string status=r.status??track.status;
+            string? project=(string?)track.provenance["mix_project"]?["project"];
+            if(project!=null && status=="adopted") RestoreAdoptedAudio(track);
             bool favorite=r.favorite??track.favorite;
             var review=track.provenance["review"]?.DeepClone() ?? new JsonObject();
             if(r.status!=null || review["status"]==null)
@@ -242,6 +255,7 @@ public sealed partial class MusicStore : IMusicLibrary
             track.provenance["review"]=review;
             Run(db,"UPDATE tracks SET status=$p0,favorite=$p1,origin=$p2 WHERE id=$p3",status,favorite,track.provenance.ToJsonString(),id);
             Run(db,"INSERT OR IGNORE INTO pending_exports VALUES($p0)",id);
+            if(project!=null) TrimMixAudio(db,project);
             tx.Commit();
         }
         FlushReviews();

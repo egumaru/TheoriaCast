@@ -50,7 +50,7 @@ public static class Delivery
         }
     }
 
-    static readonly HashSet<string> Allowed=["raw.wav","master.wav","preview.mp3","master.wav.json","score.abc","lyrics.txt","singing.txt","lyrics.vtt","prompt.md","generation.json"];
+    static readonly HashSet<string> Allowed=["raw.wav","master.wav","preview.mp3","master.wav.json","score.abc","lyrics.txt","singing.txt","lyrics.vtt","prompt.md","generation.json","retake-audition.wav","singing_audit.json"];
     public static async Task Receive(string id,string lease,Stream body,MusicStore db,CancellationToken ct)
     {
         db.CheckOwner(id,lease);
@@ -83,7 +83,7 @@ public static class Delivery
                 throw new InvalidDataException("Invalid provenance structure.");
             origin.Remove("replay_verified");
             var job=db.GetJob(id);
-            if((job.spec.type is "generate_vocal" or "regen_reading_fix") && origin["singing_check"]?["passed"]==null)
+            if((job.spec.type is "generate_vocal" or "regen_reading_fix" or "retake_section") && origin["singing_check"]?["passed"]==null)
                 throw new InvalidDataException("歌唱照合がありません。");
             origin["job_id"]=id; origin["node"]=job.node; origin["file"]="master.wav";
             origin["sha256"]=Hash(master);

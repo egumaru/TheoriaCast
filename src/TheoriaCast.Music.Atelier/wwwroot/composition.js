@@ -38,7 +38,8 @@
   }
   function setText(name,text) {originals[name]=text??""; input[name].value=text??"";}
   function syncKind() {$("#scoreField").hidden=input.kind.value!=="generate_vocal";}
-  function load(doc,recipe=null) {
+  function load(doc,recipe=null,track=null) {
+    window.compositionSourceTrack=track;
     const s=doc.job;
     input.kind.value=s.type;
     for(const name of ["prompt_md","score_abc","lyrics"]) setText(name,s[name]);
@@ -65,7 +66,7 @@
         if(name!=="prompt_md") input.kind.value="generate_vocal";
         setText(name,text);
         if (!input.theme.value) input.theme.value=file.name.replace(/\.[^.]+$/,"");
-        final=null; $("#replayBox").hidden=true;
+        final=null; window.compositionSourceTrack=null; $("#replayBox").hidden=true;
         kindChanged(); syncKind(); form.dispatchEvent(new Event("input",{bubbles:true}));
       }
       status.textContent=window.musicText("下書きに読み込みました。");
@@ -97,12 +98,14 @@
     if(jobs.some(j=>j.id===track.id && ["generate_bgm","generate_vocal","regen_reading_fix"].includes(j.spec.type)))
       link(window.musicText("作曲セットを保存"),dir+"/composition.zip","composition.zip");
     if(files.includes("score.abc")) {
+      const diagnosis=el("button",window.musicText("歌唱監査を波形で確認"));diagnosis.type="button";links.append(diagnosis);
+      diagnosis.onclick=()=>{const s=$("#editForm").elements.source;s.value=track.id;$("#editMode").value="trim";mode();page("edit");s.dispatchEvent(new Event("change"));};
       const b=el("button",window.musicText("この楽譜で歌い直す")); b.type="button"; links.append(b);
       b.onclick=async()=>{try{
         const response=await fetch(dir+"/composition.zip",{headers:{"X-Theoria-Server":window.atelierServerId}});
         if(!response.ok)throw Error(window.musicText("作曲ファイルを読み込めません。"));
         const pack=await (await send("/composition/import",await response.blob(),"application/zip")).json();
-        load(pack.draft); page("compose"); $("#materials").open=true;
+        load(pack.draft,null,track.id); page("compose"); $("#materials").open=true;
       }catch(e){notice(e.message);}};
     }
     container.append(links);

@@ -56,6 +56,7 @@ function renderJobs(){const box=$("#jobs");box.replaceChildren();if(!jobs.length
 }
 function renderTracks(){const box=$("#tracks");box.replaceChildren();if(!tracks.length)box.append(el("p",window.musicText("曲ができると、ここで聴けます。")));
  for(const t of tracks){const a=el("article");a.id="t"+t.id;const p=t.provenance;a.append(el("h3",t.title),el("small",labels[t.status]));
+ if(p.generation?.type!=="generate_bgm" && (p.materials?.includes("score.abc") || p.generation?.score_abc))a.dataset.vocalTrack=t.id;
  const player=el("audio");player.controls=true;player.preload="none";player.src=t.audio;const line=el("div");line.className="cue";player.ontimeupdate=()=>{line.textContent=(p.cues||[]).find(c=>player.currentTime>=c.start&&player.currentTime<c.end)?.text||"";};
  a.append(player,line);const buttons=el("div");buttons.className="actions";
  for(const [name,status] of [[window.musicText("採用"),"adopted"],[window.musicText("見送り"),"rejected"],[window.musicText("試聴待ちに戻す"),"pending"]])action(buttons,name,()=>api("/tracks/"+t.id+"/adopt","POST",{status}));
@@ -70,7 +71,7 @@ function renderTracks(){const box=$("#tracks");box.replaceChildren();if(!tracks.
  if(p.duration_needs_review)info.append(el("p",window.musicText("希望の長さから2割以上ずれています。")));
  if(p.screening?.flags?.length)info.append(el("p",window.musicText("試聴で確認 · ")+p.screening.flags.map(window.musicText).join(window.musicText("、"))));
  const save=el("a",window.musicText("音声を保存"));save.href=t.audio;save.download=t.title+".wav";info.append(save);window.trackMaterials?.(info,t);a.append(info);box.append(a);}
- all("[data-tracks]").forEach(fillSelect); window.syncWaveform?.();
+ window.observeVocalDiagnoses?.();all("[data-tracks]").forEach(fillSelect); window.syncWaveform?.();
 }
 let fetching=false, works=[];
 async function refresh(){if(fetching)return;fetching=true;try{const [revision,ns]=await Promise.all([api("/jobs/revision"),api("/nodes")]);

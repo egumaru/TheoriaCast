@@ -20,8 +20,10 @@ def main():
     if not all(isinstance(profile.get(k),str) and profile[k].strip() for k in ("model","version","license")):
         p.error("Specify the installed model, version and license in the manifest.")
     types=profile.get("types")
-    if not isinstance(types,list) or not types or any(t not in {"generate_bgm","generate_vocal","regen_reading_fix","mix","edit"} for t in types):
+    if not isinstance(types,list) or not types or any(t not in {"generate_bgm","generate_vocal","regen_reading_fix","mix","edit","retake_section"} for t in types):
         p.error("Specify the supported job types.")
+    if "retake_section" in types and not profile.get("render_command") and not Path(profile.get("stem_weights","")).is_file():
+        p.error("Block retakes require the installed Demucs stem_weights checkpoint.")
     if not profile.get("render_command"):
         if not profile.get("python") or not profile.get("generator_module") or not profile.get("ffmpeg"):
             p.error("Supply render_command, or python, generator_module and ffmpeg for the reference renderer.")
