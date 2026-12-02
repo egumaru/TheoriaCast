@@ -1,5 +1,7 @@
 # 素材のアトリエ（Visual Atelier）
 
+0.2.5-preview.1 を初めて使う方は、画像の取り込み、背景編集、採用・書き出し、カラオケ動画の順に画面を見ながら進められます。[日本語操作ガイド](https://theoriacast.online/guide/visual/) · [English user guide](https://theoriacast.online/guide/visual/en/) · [オフライン版 ZIP](https://theoriacast.online/guide/downloads/TheoriaCast-Atelier-Guides-0.2.5.zip)
+
 PNG・JPEG の取り込み、一括イラスト化、サイズ変換、背景編集、素材セットの確認・承認を行います。画像は選択した API サーバーの素材棚に保存されます。参照にはサーバー識別子、素材 ID、SHA-256 を使います。
 
 ## 起動

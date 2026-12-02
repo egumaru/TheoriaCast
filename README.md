@@ -8,20 +8,26 @@ Relayは命令を中継するが、実行の最終権限は常にEdgeに残る�
 
 TheoriaCast is an integrated broadcasting environment under development. Music is its independently distributed composition tool. Install the API alongside your own generation engine on a local or cloud GPU, then import the server's connection file into Sound Atelier.
 
-TheoriaCast 本体は開発中です。付属の作曲ツール Music を先行して配布します。手元またはクラウドの GPU 機にエンジンと API を用意し、Atelier に接続ファイルを読み込みます。
+TheoriaCast 本体は開発中です。音のアトリエは0.2.5正式版を配布しています。手元またはクラウドの GPU 機にエンジンと API を用意し、Atelier に接続ファイルを読み込みます。
 
 - [日本語インストールガイドと操作マニュアル](src/TheoriaCast.Music/README.md)
 - [English installation and user guide](src/TheoriaCast.Music/README.en.md)
-- [Windows / Linux releases](https://github.com/egumaru/TheoriaCast/releases)
+- [Windows / Linux releases](https://github.com/egumaru/TheoriaCast/releases/tag/atelier-v0.2.5)
 - [Review and verification / レビュー対応](src/TheoriaCast.Music/REVIEW.md)
 - [Codex and Claude Code composition and editing skill](.agents/skills/theoriacast-music/SKILL.md)
 - [公式サイト / Official site](https://theoriacast.online/)
+
+## 操作ガイド / Illustrated guides
+
+- 音のアトリエ 0.2.5 · Sound Atelier — [日本語](https://theoriacast.online/guide/) · [English](https://theoriacast.online/guide/en/)
+- 素材のアトリエ 0.2.5-preview.1 · Visual Atelier — [日本語](https://theoriacast.online/guide/visual/) · [English](https://theoriacast.online/guide/visual/en/)
+- [日英マニュアル・用途別ガイド・スキル ZIP / Offline manuals, workflows and skills](https://theoriacast.online/guide/downloads/TheoriaCast-Atelier-Guides-0.2.5.zip)
 
 ## TheoriaCast.Contracts
 
 The shared C# data contracts for Unity and .NET are available as **org.theoriacast.contracts 1.0.0**. Unity と .NET の間でシーン、アクション、レンダラーの状態を交換するための共通型定義です。 [Installation and usage / 導入手順](src/TheoriaCast.Contracts/README.md)
 
-### Build and test
+## Build and test Music and Visual
 
 Music restores all dependencies from nuget.org using the SDK specified in `global.json`. To build Visual as well, extract the `vendor/nuget` folder from `TheoriaCast-Atelier-0.2.5-preview.1.zip` into the checkout. Visual uses those 13 frozen AIKernel packages. [Preview archive](https://github.com/Egumaru/TheoriaCast/releases/tag/atelier-v0.2.5-preview.1)
 

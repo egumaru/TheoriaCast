@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>素材のアトリエ 操作ガイド | TheoriaCast</title><link rel="stylesheet" href="guide.css"></head>
+<body><header><a href="https://theoriacast.online/">TheoriaCast</a><a href="en/index.html" hreflang="en" lang="en">English</a></header>
+<main><div class="intro"><p class="version">Visual Atelier · 0.2.5-preview.1</p><h1>素材のアトリエ 操作ガイド</h1><p>まず1枚の画像から、横長のジャケットや縦ショート用の素材を作ります。慣れたら背景の編集、仕上がりの比較、音のアトリエで作った曲への歌詞映像の追加に進めます。</p><a href="https://github.com/egumaru/TheoriaCast/releases/tag/atelier-v0.2.5-preview.1">素材のアトリエ先行版をダウンロード</a></div>
+<div class="layout"><nav aria-label="目次"><a href="#setup">起動して素材棚に接続する</a>
+<a href="#resize">画像を取り込み、横長・縦長に仕上げる</a>
+<a href="#background">背景を抜く・差し替える</a>
+<a href="#stylize">写真をイラスト化して比較する</a>
+<a href="#review">採用する素材を決め、レシピを再利用する</a>
+<a href="#karaoke">音のアトリエの素材からカラオケ動画を作る</a></nav><article><section id="setup"><h2>起動して素材棚に接続する</h2>
+<p>Windows x64に .NET SDK 10.0.401 を用意し、先行リリースの配布欄から <code>TheoriaCast-Atelier-0.2.5-preview.1.zip</code> を展開します。<code>NuGet.Config</code> と <code>vendor/nuget</code> があるフォルダーで次のコマンドを実行します。Visual用の固定パッケージ13点はこのZIPに入っています。</p><pre><code>dotnet restore TheoriaCast.Visual.slnx --configfile NuGet.Config
+dotnet build TheoriaCast.Visual.slnx -c Release --no-restore</code></pre>
+<p>次の2行は、同じフォルダーで開いた別々のターミナルで1行ずつ実行し、作業中は両方を開いておきます。</p><pre><code>dotnet run --project src/TheoriaCast.Visual.Api -c Release --no-build
+dotnet run --project src/TheoriaCast.Visual.Atelier -c Release --no-build</code></pre>
+<p>ブラウザーで <code>http://localhost:39416/</code> を開き、「接続ファイル」から <code>%LOCALAPPDATA%\TheoriaCast\Visual\connection.json</code> を読み込みます。「素材サーバー」に接続先の名前が表示されたら準備完了です。既定のAPIはポート39415です。接続ファイルには利用トークンが含まれるため、自分の利用端末で保管します。</p>
+</section>
+<section id="resize"><h2>画像を取り込み、横長・縦長に仕上げる</h2>
+<ol><li>「素材棚」→「画像を取り込む」でPNGまたはJPEGを選びます。「フォルダ」からまとめて選ぶこともできます。1枚の上限は16 MiB、4,194,304画素です。</li><li>画像にチェックを付け、「一括編集」の「編集内容」で「サイズ変換・トリミング」を選びます。用途に合うプリセットで寸法を決め、中央を切り抜くか、余白を付けて全体を収めるかを選びます。</li><li>サイズ変換はCPUで処理されるため、「計算資源」は自動のままです。「所要時間を確認」→「ジョブ登録」と進みます。「ジョブ」で完了した行を押して詳細を開き、「結果を素材セットで確認」を開きます。</li></ol>
+<figure><a href="images/resize.png"><img loading="lazy" src="images/resize.png" alt="画像を1枚選び、右の一括編集でサイズ変換を指定した画面。"></a><figcaption>画像を1枚選び、右の一括編集でサイズ変換を指定した画面。</figcaption></figure>
+</section>
+<section id="background"><h2>背景を抜く・差し替える</h2>
+<p>人物や物を残して背景を変えたいときは、素材を選び、「背景の除去・差し替え」を開きます。管理者がAPIに <code>Visual:MattingModel</code> として BiRefNet_lite のONNXモデルを登録しておく必要があります。</p><ol><li>透過素材にするなら「透明」、一色の背景なら「無地」、取り込んだ別画像を使うなら「手持ち画像」を選びます。</li><li>髪や細い輪郭が気になるときは、まず既定値で1枚作ります。「背景のエッジ補正」でガイド半径を調整し、輪郭に元の背景色が残るときは色の除去を有効にして同じ画像で比較します。</li><li>「生成背景」では背景の指示を入力します。元画像を参照して生成した背景に、切り抜いた前景を重ねます。サーバーには上記の切り抜きモデルに加え、<code>Visual:FluxModels</code> に登録した FLUX.2 [klein] 4B が必要です。</li></ol>
+<figure><a href="images/background.png"><img loading="lazy" src="images/background.png" alt="背景の種類と、輪郭に残る背景色を調整する設定。"></a><figcaption>背景の種類と、輪郭に残る背景色を調整する設定。</figcaption></figure>
+</section>
+<section id="stylize"><h2>写真をイラスト化して比較する</h2>
+<p>素材を選び「写真のイラスト化」でタッチと強さを決めます。CPUはOpenCVによる画像処理を使います。FLUXによる参照画像からの生成は、モデルを登録したCUDAノードを選びます。</p><p>複数枚の画風をそろえるなら、素材セットで「タッチと強さを比較」を開き、代表画像を1〜2枚選びます。コンタクトシートで仕上がりを比べ、使いたい候補から「このレシピでセット全体を一括登録」を選びます。</p>
+</section>
+<section id="review"><h2>採用する素材を決め、レシピを再利用する</h2>
+<ol><li>「結果を素材セットで確認」を開き、元画像と処理結果を見比べ、各素材を「採用」または「見送り」にします。別の素材サーバーを参照していて「確認不可」と表示された場合は、そのサーバーの接続を確認します。</li><li>映像に使う順番や表示時間を整え、判定が終わったら「この版を承認」します。「画像とマニフェストを保存」で、承認した画像とカット情報をZIPで書き出します。</li><li>個別の「レシピ」から「このレシピで再実行」を選ぶと同じ入力・設定で再処理します。違いを比べたいときは「1項目だけ変えて再実行」を使います。画素の一致も確認する場合は、同じモデルと実行環境で比べます。</li></ol>
+<figure><a href="images/review.png"><img loading="lazy" src="images/review.png" alt="ジョブから開いた素材セット。版の承認前に各画像の判定を確認する。"></a><figcaption>ジョブから開いた素材セット。版の承認前に各画像の判定を確認する。</figcaption></figure>
+</section>
+<section id="karaoke"><h2>音のアトリエの素材からカラオケ動画を作る</h2>
+<p>同じテイクのカラオケWAV、開始・終了時刻の付いた歌詞（SRTまたはJSON）を用意します。バーや五線譜を描くときは、音のアトリエから書き出したガイド譜JSONも用意します。サーバーにはFFmpegと日本語歌詞を表示できるフォントが必要です。</p><ol><li>「カラオケ動画」で曲名を入れ、「表現」から「カラオケ風バー」「流れる楽譜」「歌詞オーバーレイ（透過 MOV）」のいずれかを選びます。</li><li>WAV、歌詞、選んだ表現に必要なガイド譜を指定します。「動画を生成」を押し、完了後にプレビューで歌い出しと、歌詞が切り替わる時刻を確認します。</li><li>「動画を保存」でバー・楽譜はMP4、透過歌詞はMOVを保存します。後で同じ条件を使う場合は「レシピJSON」も保存してください。同じジョブの「再生成」で再度書き出せます。</li></ol><p>字幕の行番号がエラーに出た場合は、SRTをUTF-8で保存し、その行の開始・終了時刻と前後の重なりを確認してください。日本語の字形や再生成結果の照合には、同じFFmpegとフォント環境を使います。</p>
+<figure><a href="images/karaoke.png"><img loading="lazy" src="images/karaoke.png" alt="同じテイクの音源・歌詞・ガイド譜を読み込んで生成したバー動画。"></a><figcaption>同じテイクの音源・歌詞・ガイド譜を読み込んで生成したバー動画。</figcaption></figure>
+</section></article></div></main>
+<footer><a href="https://github.com/egumaru/TheoriaCast/blob/atelier-v0.2.5-preview.1/src/TheoriaCast.Visual/README.md">モデルの準備とAPIの設定</a> · <a href="https://theoriacast.online/guide/">音のアトリエ 操作ガイド</a></footer></body></html>

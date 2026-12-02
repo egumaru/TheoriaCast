@@ -1,5 +1,7 @@
 # Set up a GPU server with engine.json
 
+**Optional YuE2 lyric-block retakes (0.2.5).** Add `retake_section` to the worker manifest’s `types`. Set `stem_python` to Python with Demucs 4.0.1, matching torch/torchaudio and soundfile, and `stem_weights` to the official `955717e8-8726e21a.th`. The default `stem_device` is `cpu`. Configure YuE2 and Whisper, and include the job type in any API capability overrides. [Worker settings and MCP calls (Japanese)](vocal-retakes.md)
+
 Run these steps in the extracted API folder on the GPU computer. First, generate a short sample with your installed music engine to check its drivers, environment and weights. [日本語](README.md)
 
 | File | Created by | Purpose |

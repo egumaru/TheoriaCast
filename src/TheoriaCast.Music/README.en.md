@@ -1,6 +1,8 @@
 # TheoriaCast.Music — Sound Atelier
 
-[日本語](README.md) · [Official site](https://theoriacast.online/en/) · [GitHub Releases](https://github.com/egumaru/TheoriaCast/releases)
+[Illustrated workflows](https://theoriacast.online/guide/en/use-cases/) · [Offline manuals and skills](https://theoriacast.online/guide/downloads/TheoriaCast-Atelier-Guides-0.2.5.zip)
+
+[日本語](README.md) · [Official site](https://theoriacast.online/en/) · [GitHub Releases](https://github.com/egumaru/TheoriaCast/releases/tag/atelier-v0.2.5)
 
 Queue background music and songs for TheoriaCast, audition takes and edit them in a browser. Install the engine and API on a **local or cloud GPU machine**. Run Atelier on the computer where you use the browser. Both programs can also run on the same computer.
 
@@ -106,11 +108,13 @@ Register the local Atelier with `codex mcp add theoriacast-music --url http://lo
 | PUT | `/works/{name}` |
 | POST | `/studio/requests`, `/studio/requests/{id}/decision` |
 | GET | `/studio/requests/{id}`, `/heartbeat` |
+| GET | `/version`, `/tracks/{id}/diagnosis?extended=true` |
+| POST | `/composition/diagnose`, `/composition/diagnose-blocks`, `/tracks/{id}/section-retake` |
 | MCP | `/mcp` |
 | GET (worker) | `/worker/demand/{node}`, `/worker/jobs/{id}`, `/worker/tracks/{id}`, `/worker/tracks/{id}/audio` |
 | POST (worker) | `/worker/poll`, `/worker/{id}/progress`, `/worker/{id}/assign`, `/worker/{id}/finish` |
 
-MCP tools: `list_studio_requests` · `get_studio_request` · `suggest_in_studio` · `submit_job` · `get_job` · `list_jobs` · `get_nodes` · `list_tracks` · `get_track` · `get_generation` · `replay_generation` · `fix_readings` · `mix_tracks` · `edit_track` · `get_review` · `set_review`. The Music code is licensed under Apache-2.0. See LICENSE and the third-party notices in each archive.
+MCP tools include `diagnose_vocal_take`, `measure_vocal_blocks`, `retake_vocal_blocks`, `list_studio_requests` · `get_studio_request` · `suggest_in_studio` · `submit_job` · `get_job` · `list_jobs` · `get_nodes` · `list_tracks` · `get_track` · `get_generation` · `replay_generation` · `fix_readings` · `mix_tracks` · `edit_track` · `get_review` · `set_review`. The Music code is licensed under Apache-2.0. See LICENSE and the third-party notices in each archive.
 
 
 For a Windows host with the existing EgumaruMusic scheduler, set `requires_legacy_interlock` to true and set `busy_command` to `["powershell.exe","-NoProfile","-NonInteractive","-File","C:/Music/api/worker/legacy-idle.ps1"]` using your actual path. The worker waits while the existing scheduler runs, including when that scheduler does not use the shared GPU lock.
