@@ -1,0 +1,8 @@
+{
+  "id": "sample-blue-stage",
+  "label": "Blue stage",
+  "steps": [
+    { "operation": "background", "text": "#284C70" },
+    { "operation": "wait", "durationMs": 250 }
+  ]
+}

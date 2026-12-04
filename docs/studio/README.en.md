@@ -1,0 +1,64 @@
+# TheoriaCast Studio control foundation guide (draft)
+
+[日本語](README.md) · [Scope and verification record (Japanese)](readiness.md)
+
+Studio controls avatar placement, expressions and timed actions. This exercise starts a personal control server on Windows, plays a cue that turns the stage blue, and exports the resulting scene as a preset. It works with an empty scene. Avatar rendering in Unity and recording with OBS require separate components.
+
+## Start a local studio
+
+Use an extracted **Studio foundation source** directory containing `TheoriaCast.slnx`, `scripts/Start-Local.ps1` and `scripts/verify_source.py`. You need Windows, .NET SDK 10.0.401, Python 3.11 or later, and access to nuget.org for the first restore.
+
+```powershell
+python scripts/verify_source.py
+dotnet restore TheoriaCast.slnx --configfile NuGet.Config --locked-mode
+dotnet build TheoriaCast.slnx -c Release --no-restore
+dotnet run --project src/TheoriaCast.Control -c Release --no-build --no-launch-profile -- --Studio:Profile=tutorial --Studio:Port=0
+```
+
+Open the local address printed in the terminal, removing the trailing `/mcp` for the browser. The Japanese setup page shows the running profile, model count and renderer status. An empty model list and a disconnected renderer are expected for this exercise. Leave the terminal open.
+
+![The running setup page shows the demo profile, no registered models and no connected renderer.](setup.png)
+
+## Play a cue
+
+Open a second PowerShell in the extracted source directory. Use the dedicated `tutorial` profile for this example. Its connection file holds a bearer token. Keep it out of logs and shared files.
+
+```powershell
+$connection = Get-Content "$env:LOCALAPPDATA/TheoriaCast/profiles/tutorial/connection.json" -Raw | ConvertFrom-Json
+$headers = @{ Authorization = "Bearer $($connection.token)" }
+$server = $connection.url
+$action = '{"id":"sample-blue-stage","label":"Blue stage","steps":[{"operation":"background","text":"#284C70"},{"operation":"wait","durationMs":250}]}'
+Invoke-RestMethod "$server/api/actions" -Method Post -Headers $headers -ContentType application/json -Body $action | Out-Null
+Invoke-RestMethod "$server/api/actions/sample-blue-stage/play" -Method Post -Headers $headers | Out-Null
+```
+
+Check for `completed` and `#284C70`. The color is part of the stored scene, so the API can confirm it without a renderer. [Editable cue JSON](samples/blue-stage.json)
+
+```powershell
+$state = Invoke-RestMethod "$server/api/snapshot" -Headers $headers
+$state.playback.status
+$state.scene.output.background
+```
+
+## Export the scene preset
+
+Save the current scene and write `blue-stage-preset.json` in your Documents folder. To retrieve the original sequence of steps as well, request `GET /api/actions/sample-blue-stage`.
+
+```powershell
+Invoke-RestMethod "$server/api/presets" -Method Post -Headers $headers -ContentType application/json -Body '{"id":"saved-blue","label":"Blue preview"}' | Out-Null
+$preset = Invoke-RestMethod "$server/api/actions/saved-blue" -Headers $headers
+$destination = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'blue-stage-preset.json'
+$preset | ConvertTo-Json -Depth 100 | Set-Content -Encoding UTF8 -LiteralPath $destination
+```
+
+Press Ctrl+C in the server terminal to stop it. Start the same `tutorial` profile to retrieve the saved preset again.
+
+## Troubleshooting
+
+- If the browser cannot connect, check the address printed at startup. The assigned port can change.
+- If the API returns 401, reload the connection file for the active profile.
+- To try a simulated production cue, run `dotnet run --project examples/TheoriaCast.Assistant.Mock -c Release --no-build --no-restore`. The values `completed: 1` and `confirmed_lines: 1` confirm receipt of the mock delivery notification.
+
+## Rights and credits
+
+The source and synthetic example use Apache-2.0. Dependencies retain their respective licenses. See the candidate's `LICENSE`, `THIRD_PARTY_NOTICES.txt` and `CONTENT-POLICY.txt`. This exercise has no performers or soundtrack. For a rendered production, credit the actual cast or model and rights holder, the tools and required attribution for generated music, and the video creator according to the assets' terms.
