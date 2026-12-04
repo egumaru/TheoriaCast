@@ -2,7 +2,7 @@
 
 [日本語](README.md) · [Scope and verification record (Japanese)](readiness.md)
 
-**This guide is for an unreleased Studio control foundation source candidate.** Only the guides and a sample cue are available to the public for this exercise. Running the commands requires a copy of the candidate source.
+**This exercise requires the unreleased reference candidate's source.** Its steps and expected results serve as a baseline for the move to AIKernel providers and capabilities. The guides and sample cue are public. The Studio distribution format and release date are still open. [Migration mapping and acceptance criteria (Japanese)](aikernel-mapping.md)
 
 On Windows, start a local control server, play a cue that turns the stage blue, read the saved color through the API, and export the scene as JSON. You can complete the exercise with no models.
 
