@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode>true</RestoreLockedMode>
+    <RestoreConfigFile>$(MSBuildThisFileDirectory)../../src/TheoriaCast.Studio/NuGet.Config</RestoreConfigFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/TheoriaCast.Studio/TheoriaCast.Studio.csproj" />
+  </ItemGroup>
+</Project>

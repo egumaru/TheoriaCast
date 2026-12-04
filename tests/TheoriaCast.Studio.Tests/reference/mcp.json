@@ -1,0 +1,631 @@
+{
+  "toolCount": 30,
+  "tools": [
+    {
+      "name": "action_delete",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "actionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "actionId"
+        ]
+      }
+    },
+    {
+      "name": "action_list",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "action_play",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "actionId": {
+            "type": "string"
+          },
+          "replace": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "actionId"
+        ]
+      }
+    },
+    {
+      "name": "action_stop",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "command_list",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "face_frame",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelId": {
+            "type": "string"
+          },
+          "assetRevision": {
+            "type": "integer"
+          },
+          "leaseId": {
+            "type": "string"
+          },
+          "weights": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "ttlMs": {
+            "type": "integer",
+            "default": 5000
+          }
+        },
+        "required": [
+          "modelId",
+          "assetRevision",
+          "leaseId",
+          "weights"
+        ]
+      }
+    },
+    {
+      "name": "face_renew",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelId": {
+            "type": "string"
+          },
+          "leaseId": {
+            "type": "string"
+          },
+          "ttlMs": {
+            "type": "integer",
+            "default": 1500
+          }
+        },
+        "required": [
+          "modelId",
+          "leaseId"
+        ]
+      }
+    },
+    {
+      "name": "model_catalog",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "model_compare",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelId": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "modelId",
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "model_files",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "model_import",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "description": "Absolute Windows/UNC model file path.",
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "model_latest",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": "string"
+          },
+          "variant": {
+            "type": "string",
+            "default": "Knee"
+          }
+        },
+        "required": [
+          "character"
+        ]
+      }
+    },
+    {
+      "name": "model_load_latest",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelId": {
+            "type": "string"
+          },
+          "variant": {
+            "type": "string",
+            "default": ""
+          },
+          "compare": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "modelId"
+        ]
+      }
+    },
+    {
+      "name": "model_reload",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelId": {
+            "type": "string"
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "modelId"
+        ]
+      }
+    },
+    {
+      "name": "model_remove",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "modelId"
+        ]
+      }
+    },
+    {
+      "name": "model_rename",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "modelId",
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "models_load_latest",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "variant": {
+            "type": "string",
+            "default": "Knee"
+          }
+        }
+      }
+    },
+    {
+      "name": "motion_list",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "motion_play",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "modelIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "modelIds"
+        ]
+      }
+    },
+    {
+      "name": "mouth_frame",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelId": {
+            "type": "string"
+          },
+          "assetRevision": {
+            "type": "integer"
+          },
+          "leaseId": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          },
+          "ttlMs": {
+            "type": "integer",
+            "default": 1500
+          }
+        },
+        "required": [
+          "modelId",
+          "assetRevision",
+          "leaseId",
+          "value"
+        ]
+      }
+    },
+    {
+      "name": "mouth_release",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelId": {
+            "type": "string"
+          },
+          "leaseId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "modelId",
+          "leaseId"
+        ]
+      }
+    },
+    {
+      "name": "performance_begin",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelId": {
+            "type": "string"
+          },
+          "assetRevision": {
+            "type": "integer"
+          },
+          "leaseId": {
+            "type": "string"
+          },
+          "motionAmount": {
+            "type": "number"
+          },
+          "attentionTarget": {
+            "type": "string"
+          },
+          "targetModelId": {
+            "type": "string",
+            "default": ""
+          },
+          "ttlMs": {
+            "type": "integer",
+            "default": 1500
+          }
+        },
+        "required": [
+          "modelId",
+          "assetRevision",
+          "leaseId",
+          "motionAmount",
+          "attentionTarget"
+        ]
+      }
+    },
+    {
+      "name": "performance_release",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelId": {
+            "type": "string"
+          },
+          "leaseId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "modelId",
+          "leaseId"
+        ]
+      }
+    },
+    {
+      "name": "performance_renew",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelId": {
+            "type": "string"
+          },
+          "leaseId": {
+            "type": "string"
+          },
+          "ttlMs": {
+            "type": "integer",
+            "default": 1500
+          }
+        },
+        "required": [
+          "modelId",
+          "leaseId"
+        ]
+      }
+    },
+    {
+      "name": "playback_get",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "preset_save",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "actionId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "actionId",
+          "label"
+        ]
+      }
+    },
+    {
+      "name": "renderer_status",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "scene_command",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "object",
+            "properties": {
+              "operation": {
+                "type": "string"
+              },
+              "modelId": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "channel": {
+                "type": "string"
+              },
+              "modelIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "value": {
+                "type": "number"
+              },
+              "vector": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "z": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "durationMs": {
+                "type": "integer"
+              },
+              "easing": {
+                "type": "string"
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/properties/command"
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "command"
+        ]
+      }
+    },
+    {
+      "name": "scene_get",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "script_register",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "actionId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "operation": {
+                  "type": "string"
+                },
+                "modelId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "modelIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "value": {
+                  "type": "number"
+                },
+                "vector": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "z": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "durationMs": {
+                  "type": "integer"
+                },
+                "easing": {
+                  "type": "string"
+                },
+                "steps": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/properties/steps/items"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "repeat": {
+            "type": "integer",
+            "default": 1
+          }
+        },
+        "required": [
+          "actionId",
+          "label",
+          "steps"
+        ]
+      }
+    }
+  ],
+  "scene_get": "empty scene",
+  "protocolVersion": "2025-06-18"
+}

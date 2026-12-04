@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "AIKernel.Abstractions": {
+        "type": "Direct",
+        "requested": "[0.3.0.1, 0.3.0.1]",
+        "resolved": "0.3.0.1",
+        "contentHash": "g7S+uGMEGRMQckZjxVk/W1TpaZnGCqCsurUfgHISMP5gUzwQZMCzKD6hIqLN9HA5knwnKkB+KaX3AJlQ+fgv3g==",
+        "dependencies": {
+          "AIKernel.Dtos": "[0.3.0.1]",
+          "AIKernel.Enums": "[0.3.0.1]"
+        }
+      },
+      "AIKernel.Dtos": {
+        "type": "Direct",
+        "requested": "[0.3.0.1, 0.3.0.1]",
+        "resolved": "0.3.0.1",
+        "contentHash": "eWRtOXatWd4WZ9v5HNsl6lGxPo4yv7clZHhYba3KN48UUloWxI/Oe1psZDTBuQwOtu6+6LRAZTnDbDVgKibJww==",
+        "dependencies": {
+          "AIKernel.Enums": "[0.3.0.1]"
+        }
+      },
+      "AIKernel.Enums": {
+        "type": "Transitive",
+        "resolved": "0.3.0.1",
+        "contentHash": "hvwb4d8qYRsPf5tMfy6/Zl8d4wTcJVd6ESA1cnJQ2qo1qEmOry+lFoQ71vPzv6ENWyI3fkU8Gwpy5+3kulEA8w=="
+      }
+    }
+  }
+}

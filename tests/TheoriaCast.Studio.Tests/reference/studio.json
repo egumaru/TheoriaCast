@@ -1,0 +1,169 @@
+{
+  "scene": {
+    "revision": 1,
+    "models": [],
+    "output": {
+      "inputsEnabled": false,
+      "width": 1280,
+      "height": 720,
+      "fps": 60,
+      "background": "#284C70",
+      "cameraPosition": {
+        "x": 0,
+        "y": 0.9,
+        "z": -3.6
+      },
+      "cameraTarget": {
+        "x": 0,
+        "y": 0.9,
+        "z": 0
+      },
+      "fieldOfView": 35
+    }
+  },
+  "actions": [
+    {
+      "id": "sample-blue-stage",
+      "label": "Blue stage",
+      "kind": "script",
+      "preset": {
+        "revision": 0,
+        "models": [],
+        "output": {
+          "inputsEnabled": false,
+          "width": 1280,
+          "height": 720,
+          "fps": 60,
+          "background": "#18202E",
+          "cameraPosition": {
+            "x": 0,
+            "y": 0.9,
+            "z": -3.6
+          },
+          "cameraTarget": {
+            "x": 0,
+            "y": 0.9,
+            "z": 0
+          },
+          "fieldOfView": 35
+        }
+      },
+      "steps": [
+        {
+          "operation": "background",
+          "modelId": "",
+          "name": "",
+          "text": "#284C70",
+          "channel": "",
+          "modelIds": [],
+          "value": 0,
+          "vector": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "enabled": true,
+          "durationMs": 0,
+          "easing": "smoothStep",
+          "steps": []
+        },
+        {
+          "operation": "wait",
+          "modelId": "",
+          "name": "",
+          "text": "",
+          "channel": "",
+          "modelIds": [],
+          "value": 0,
+          "vector": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "enabled": true,
+          "durationMs": 250,
+          "easing": "smoothStep",
+          "steps": []
+        }
+      ],
+      "repeat": 1
+    },
+    {
+      "id": "saved-blue",
+      "label": "Blue preview",
+      "kind": "preset",
+      "preset": {
+        "revision": 1,
+        "models": [],
+        "output": {
+          "inputsEnabled": false,
+          "width": 1280,
+          "height": 720,
+          "fps": 60,
+          "background": "#284C70",
+          "cameraPosition": {
+            "x": 0,
+            "y": 0.9,
+            "z": -3.6
+          },
+          "cameraTarget": {
+            "x": 0,
+            "y": 0.9,
+            "z": 0
+          },
+          "fieldOfView": 35
+        }
+      },
+      "steps": [],
+      "repeat": 1
+    },
+    {
+      "id": "stop-check",
+      "label": "Stop check",
+      "kind": "script",
+      "preset": {
+        "revision": 0,
+        "models": [],
+        "output": {
+          "inputsEnabled": false,
+          "width": 1280,
+          "height": 720,
+          "fps": 60,
+          "background": "#18202E",
+          "cameraPosition": {
+            "x": 0,
+            "y": 0.9,
+            "z": -3.6
+          },
+          "cameraTarget": {
+            "x": 0,
+            "y": 0.9,
+            "z": 0
+          },
+          "fieldOfView": 35
+        }
+      },
+      "steps": [
+        {
+          "operation": "wait",
+          "modelId": "",
+          "name": "",
+          "text": "",
+          "channel": "",
+          "modelIds": [],
+          "value": 0,
+          "vector": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "enabled": true,
+          "durationMs": 12000,
+          "easing": "smoothStep",
+          "steps": []
+        }
+      ],
+      "repeat": 1
+    }
+  ]
+}

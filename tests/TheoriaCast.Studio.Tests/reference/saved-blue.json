@@ -1,0 +1,29 @@
+{
+  "id": "saved-blue",
+  "label": "Blue preview",
+  "kind": "preset",
+  "preset": {
+    "revision": 1,
+    "models": [],
+    "output": {
+      "inputsEnabled": false,
+      "width": 1280,
+      "height": 720,
+      "fps": 60,
+      "background": "#284C70",
+      "cameraPosition": {
+        "x": 0,
+        "y": 0.9,
+        "z": -3.6
+      },
+      "cameraTarget": {
+        "x": 0,
+        "y": 0.9,
+        "z": 0
+      },
+      "fieldOfView": 35
+    }
+  },
+  "steps": [],
+  "repeat": 1
+}
