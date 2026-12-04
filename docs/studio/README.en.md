@@ -2,7 +2,9 @@
 
 [日本語](README.md) · [Scope and verification record (Japanese)](readiness.md)
 
-Studio controls avatar placement, expressions and timed actions. This exercise starts a personal control server on Windows, plays a cue that turns the stage blue, and exports the resulting scene as a preset. It works with an empty scene. Avatar rendering in Unity and recording with OBS require separate components.
+**This guide is for an unreleased Studio control foundation source candidate.** The public materials currently include the guides and a sample cue. Running the commands requires a copy of the candidate source.
+
+On Windows, start a local control server, play a cue that turns the stage blue, read the saved color through the API, and export the scene as JSON. You can complete the exercise with no models. Speech synthesis, Unity rendering, OBS broadcasting and remote show operation are outside the scope of this candidate.
 
 ## Start a local studio
 
@@ -17,7 +19,7 @@ dotnet run --project src/TheoriaCast.Control -c Release --no-build --no-launch-p
 
 Open the local address printed in the terminal, removing the trailing `/mcp` for the browser. The Japanese setup page shows the running profile, model count and renderer status. An empty model list and a disconnected renderer are expected for this exercise. Leave the terminal open.
 
-![The running setup page shows the demo profile, no registered models and no connected renderer.](setup.png)
+![The running setup page shows the tutorial profile, no registered models and no connected renderer.](setup.png)
 
 ## Play a cue
 
@@ -35,7 +37,13 @@ Invoke-RestMethod "$server/api/actions/sample-blue-stage/play" -Method Post -Hea
 Check for `completed` and `#284C70`. The color is part of the stored scene, so the API can confirm it without a renderer. [Editable cue JSON](samples/blue-stage.json)
 
 ```powershell
-$state = Invoke-RestMethod "$server/api/snapshot" -Headers $headers
+$deadline = [DateTime]::UtcNow.AddSeconds(5)
+do {
+    $state = Invoke-RestMethod "$server/api/snapshot" -Headers $headers
+    if ($state.playback.status -eq 'completed') { break }
+    Start-Sleep -Milliseconds 100
+} while ([DateTime]::UtcNow -lt $deadline)
+if ($state.playback.status -ne 'completed') { throw 'Cue did not complete within 5 seconds.' }
 $state.playback.status
 $state.scene.output.background
 ```
@@ -49,9 +57,12 @@ Invoke-RestMethod "$server/api/presets" -Method Post -Headers $headers -ContentT
 $preset = Invoke-RestMethod "$server/api/actions/saved-blue" -Headers $headers
 $destination = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'blue-stage-preset.json'
 $preset | ConvertTo-Json -Depth 100 | Set-Content -Encoding UTF8 -LiteralPath $destination
+$saved = Get-Content -Raw -LiteralPath $destination | ConvertFrom-Json
+$saved.id
+$saved.preset.output.background
 ```
 
-Press Ctrl+C in the server terminal to stop it. Start the same `tutorial` profile to retrieve the saved preset again.
+The last two lines should print `saved-blue` and `#284C70` from the exported file. Press Ctrl+C in the server terminal to stop it. To resume, start the same `tutorial` profile, reread its connection file and update `$headers` and `$server`. Retrieve the saved preset with `GET /api/actions/saved-blue`.
 
 ## Troubleshooting
 

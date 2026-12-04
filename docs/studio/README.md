@@ -2,7 +2,9 @@
 
 [English guide](README.en.md) · [対象範囲と検証記録](readiness.md)
 
-Studio は、アバターの配置や表情、演出の進行を制御する制作ツールです。このガイドでは、Windows 上で自分用の制御サーバーを起動し、ステージの背景を青に変える演出を再生して、結果をプリセットとして書き出します。モデルがなくても最後まで試せます。Unity でアバターを描画する手順や OBS で録画する手順は、別途検証する範囲です。
+**このガイドは未配布の Studio 制御基盤ソース候補を対象としています。** 現在、一般向けに公開しているのはガイドと演出サンプルです。以下の手順は候補のソース一式を受け取った方が実行できます。
+
+Windows 上で制御サーバーを起動し、背景が青に変わる演出を再生します。保存した色を API で読み取り、シーンを JSON に書き出すところまで、モデルなしで試せます。公式サイトで紹介している音声合成、Unity による描画、OBS 配信、遠隔からの進行操作は、この候補の対象外です。
 
 ## 用意するもの
 
@@ -35,7 +37,13 @@ Invoke-RestMethod "$server/api/actions/sample-blue-stage/play" -Method Post -Hea
 次のコマンドで結果を確認します。`playback.status` が `completed`、背景が `#284C70` なら成功です。描画ソフトを接続していない場合も、シーンに保存された色を読み取れます。[編集用のサンプル JSON](samples/blue-stage.json)
 
 ```powershell
-$state = Invoke-RestMethod "$server/api/snapshot" -Headers $headers
+$deadline = [DateTime]::UtcNow.AddSeconds(5)
+do {
+    $state = Invoke-RestMethod "$server/api/snapshot" -Headers $headers
+    if ($state.playback.status -eq 'completed') { break }
+    Start-Sleep -Milliseconds 100
+} while ([DateTime]::UtcNow -lt $deadline)
+if ($state.playback.status -ne 'completed') { throw 'Cue did not complete within 5 seconds.' }
 $state.playback.status
 $state.scene.output.background
 ```
@@ -49,9 +57,12 @@ Invoke-RestMethod "$server/api/presets" -Method Post -Headers $headers -ContentT
 $preset = Invoke-RestMethod "$server/api/actions/saved-blue" -Headers $headers
 $destination = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'blue-stage-preset.json'
 $preset | ConvertTo-Json -Depth 100 | Set-Content -Encoding UTF8 -LiteralPath $destination
+$saved = Get-Content -Raw -LiteralPath $destination | ConvertFrom-Json
+$saved.id
+$saved.preset.output.background
 ```
 
-サーバーのターミナルで Ctrl+C を押すと終了します。同じ `--Studio:Profile=tutorial` で起動し直せば、保存したプリセットを再び取得できます。
+最後の2行に `saved-blue` と `#284C70` が表示されれば、保存したファイルの ID と色が一致しています。サーバーのターミナルで Ctrl+C を押すと終了します。再開するときは同じ `tutorial` プロファイルで起動し、接続ファイルを読み直して `$headers` と `$server` を更新します。保存済みのプリセットは `GET /api/actions/saved-blue` で再取得できます。
 
 ## よくあるつまずき
 
