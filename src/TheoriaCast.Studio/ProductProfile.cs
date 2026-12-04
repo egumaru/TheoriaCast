@@ -35,7 +35,10 @@ public sealed class ProductProfile
                 {
                     if (string.IsNullOrWhiteSpace(alias)) throw new InvalidDataException("Empty profile alias.");
                     // Interchangeable filename separators preserve older export naming conventions.
-                    return string.Join(@"[ _-]*", Regex.Split(alias.Trim(), @"[ _-]+").Select(Regex.Escape));
+                    var words = Regex.Split(alias.Trim(), @"[ _-]+");
+                    if (words.All(string.IsNullOrEmpty))
+                        throw new InvalidDataException("A profile alias needs a name between separators.");
+                    return string.Join(@"[ _-]*", words.Select(Regex.Escape));
                 });
                 var pattern = @"(?<![\p{L}\p{Nd}])(?:" + string.Join("|", alternatives) + @")(?![\p{L}\p{Nd}])";
                 return (entry.Id, new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
@@ -85,8 +88,13 @@ public sealed class ProductProfile
             throw new InvalidDataException("The default variant must identify a configured variant.");
         presentationFields = data.PresentationFields ?? new();
         foreach (var (oldName, newName) in presentationFields)
+        {
             if (string.IsNullOrWhiteSpace(oldName) || newName is not ("firstModelId" or "secondModelId"))
                 throw new InvalidDataException("Unknown presentation field mapping.");
+            if (oldName != newName && (oldName.Equals("firstModelId", StringComparison.OrdinalIgnoreCase) ||
+                oldName.Equals("secondModelId", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException("A canonical presentation field cannot be a legacy alias.");
+        }
     }
 
     public static ProductProfile FromJson(string json) =>
@@ -101,8 +109,16 @@ public sealed class ProductProfile
         var id = assignments.Resolve(name);
         return assignments.Entries.TryGetValue(id, out var entry) ? entry.Task ?? "general" : "general";
     }
-    public float PositionOf(string roleId) => roles.Entries[roleId].PositionX;
-    public string RoleLabel(string roleId) => roles.Entries[roleId].Label ?? roles.Entries[roleId].Id;
+    private Entry RequireRole(string roleId) =>
+        !string.IsNullOrWhiteSpace(roleId) && roles.Entries.TryGetValue(roleId, out var role)
+            ? role : throw new InvalidDataException("Choose a configured role ID.");
+
+    public float PositionOf(string roleId) => RequireRole(roleId).PositionX;
+    public string RoleLabel(string roleId)
+    {
+        var role = RequireRole(roleId);
+        return role.Label ?? role.Id;
+    }
 
     /// <summary>Import only the presentation object. Preserve model IDs, unrelated fields and the caller's input.</summary>
     public JsonObject ImportPresentation(JsonObject original)

@@ -41,4 +41,8 @@ Reject(() => profile.ImportPresentation(JsonNode.Parse("""{"oldLead":"a","firstM
 var empty = ProductProfile.FromJson("""{"roles":[],"variants":[],"items":[],"assignments":[],"defaultVariant":""}""");
 Check(empty.Roles.Count == 0 && empty.Items.Count == 0 && empty.RoleOf("lead") == "", "Empty profile inherited roles.");
 Reject(() => ProductProfile.FromJson(example.Replace("Blue Studio", "Red Studio")));
+Reject(() => ProductProfile.FromJson(example.Replace("oldGuest", "firstModelId")));
+Reject(() => ProductProfile.FromJson(example.Replace("Red Studio", "-_ ")));
+Reject(() => empty.PositionOf(""));
+Reject(() => profile.RoleLabel("unregistered"));
 Console.WriteLine("PASS product profiles, legacy imports, empty and ambiguous inputs");
