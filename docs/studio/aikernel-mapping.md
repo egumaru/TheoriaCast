@@ -15,7 +15,9 @@ NuGet の配布 DLL で公開型・メソッド・引数を確認した。さら
 | ホストの構成・接続情報 | AIKernel.Hosting 0.3.1.1 の `AIKernelCoreHostingExtensions.AddAIKernelCore`、`DistributedHostingExtensions.WithDistributedApplication`、AIKernel.Providers.Distributed 0.3.1.1 の `DistributedApplicationHost` | ホスト開始・停止、接続情報の書き出し。Atelier にもこの構成の使用例がある。Studio の既存クライアントとの互換性は別途確認する。 |
 | 呼出者の認証 | AIKernel.Abstractions 0.3.0.1 の `AIKernel.Abstractions.Hosting.IRequestTokenValidator.ValidateAsync` と上記 `RequestIdentity` | トークンから呼出者・権限を解決する入口。プロファイル単位の認証情報、ローカル限定の待受、描画用経路の境界は Studio 側で維持する。 |
 | プロバイダーの登録・機能の提示 | AIKernel.Abstractions 0.3.0.1 の `AIKernel.Abstractions.Providers.IProviderRegistry`、`IProviderCapabilitySource` | 名前から実装を引き、その実装が扱える機能を提示する。登録だけで素材探索や描画ができるわけではない。 |
-| ケイパビリティの登録・解決・呼出入口 | 同じ Abstractions の `AIKernel.Abstractions.Capabilities.ICapabilityModuleRegistry / ICapabilityModuleInvoker`、AIKernel.Dtos 0.3.0.1 の `CapabilityModuleDescriptor / CapabilityInvocationRequest` | 機能の記述と呼出要求を共通化する。AIKernel.Core 0.3.0.1 の `InMemoryCapabilityModuleRegistry` と `FailClosedCapabilityModuleInvoker` を確認。後者は未配線時に実行を拒む。Studio 操作を実行する実装・登録は別途必要。 |
+| ケイパビリティの登録・解決・呼出入口 | 同じ Abstractions の `AIKernel.Abstractions.Capabilities.ICapabilityModuleRegistry / ICapabilityModuleInvoker`、AIKernel.Dtos 0.3.0.1 の `CapabilityModuleDescriptor / CapabilityInvocationRequest` | 機能の記述と呼出要求を共通化する。Studio 操作を実行する実装・登録は別途必要。 |
+
+直接指定した4点の推移依存として AIKernel.Core 0.3.0.1 が復元された。配布 DLL には登録をメモリ上で管理する実装型 `InMemoryCapabilityModuleRegistry` と、未配線時の実行を拒む `FailClosedCapabilityModuleInvoker` がある。
 
 型と版の出典。[Abstractions](https://www.nuget.org/packages/AIKernel.Abstractions/0.3.0.1) · [Dtos](https://www.nuget.org/packages/AIKernel.Dtos/0.3.0.1) · [Core](https://www.nuget.org/packages/AIKernel.Core/0.3.0.1) · [Hosting](https://www.nuget.org/packages/AIKernel.Hosting/0.3.1.1) · [Providers.Distributed](https://www.nuget.org/packages/AIKernel.Providers.Distributed/0.3.1.1)
 
@@ -117,7 +119,7 @@ NuGet の配布 DLL で公開型・メソッド・引数を確認した。さら
 
 ### 固有名を切り離す場所
 
-参照 ZIP の135ファイル（目録を含む）で、人物名・別名、銘柄コード・通称、既定の衣装と同じ表記をファイル名と本文から検索した。43ファイルに一致し、内訳は制御・選択3、操作入口・起動5、描画・表示5、試験・初回起動30だった。たとえば衣装名と関節名に同じ語が使われる場合も一致に含む。変更の対象は番組固有の役割を決めている箇所に絞る。
+参照 ZIP の135ファイル（目録を含む）で、人物名・別名、銘柄コード・通称、既定の衣装と同じ表記をファイル名と本文から検索した。43ファイルに一致し、内訳は制御・選択3、操作入口・起動5、描画・表示5、試験・初回起動30だった。たとえば衣装名と関節名に同じ語が使われる場合も一致に含む。下表は移行後の Studio 実装と製品プロファイルに適用する案である。参照 ZIP は元のまま比較に使う。
 
 | 残存箇所 | 結びついている動作 | 移行案 |
 | --- | --- | --- |
@@ -126,7 +128,7 @@ NuGet の配布 DLL で公開型・メソッド・引数を確認した。さら
 | 描画側の表示名、配置、銘柄の対応 | 人物や銘柄の文字列で役割・位置・表示を決める | 表示設定に役割IDと任意の項目IDを保存する。未知のID・空の構成にも代替表示を用意する。 |
 | 単体・結合・初回起動の試験 | 実名を含む素材名、別名、組合せ、表示を期待する | 一般契約の試験は架空の役割2件、別名、任意の項目、0件構成で再現する。旧名を読む互換試験は製品側に隔離する。 |
 
-再保存の前に、旧名から同じモデルID・演出の参照に解決できることを確認する。別名が複数の役割に当たる場合は選択を求める。正当な著作者・ライセンス表記は名称の置換対象から除く。
+移行後の Studio で旧プロファイルを読み込む際は、再保存する前に旧名から同じモデルID・演出の参照に解決できることを確認する。別名が複数の役割に当たる場合は選択を求める。正当な著作者・ライセンス表記は名称の置換対象から除く。
 
 ## 未確認・未検証のもの
 
@@ -141,7 +143,7 @@ NuGet の配布 DLL で公開型・メソッド・引数を確認した。さら
 | 3 | 素材探索と描画報告を分離し、モデルとシーン操作を移す | 空カタログと探索失敗を区別でき、旧モデルID・入力割当・演出の対象を維持する。実名に依存しない試験が通る。 |
 | 4 | プリセット・演出再生・一時演技・保存互換を移す | 画角を75度に変更し、保存したプリセットから48度と元の背景色に戻る。書き出した JSON と同じプロファイルの再起動後の双方で、ID `saved-blue`、背景色 `#284C70` が一致する。停止と期限切れの後は新たな動きを適用しない。 |
 | 5 | 進行キューを模擬実装で接続し、Studio の進行台帳・継続制御を載せる | 受理・配達・発話確認を区別し、結果が不明な投入を重複させない。再起動後に一時許可が復活しない。 |
-| 6 | 参照候補と同条件で全ゲートを実行し、公開資料の記述を照合する | 空キャッシュ復元、Release ビルド警告0・エラー0。Core 199/199、Assistant 61/61、初回起動15/15の全試験を再現。工程4の演出・保存の2実例と、ローカルMCPで30本の操作・入力を照合してモデル未登録のシーンを読める実例の計3件も必須。 |
+| 6 | 参照候補と同条件で全ゲートを実行し、公開資料の記述を照合する | 空キャッシュ復元、Release ビルド警告0・エラー0。参照候補の制御基盤（Core）199/199、進行アシスタント（Assistant）61/61、初回起動15/15の全試験を再現。工程4の演出・保存の2実例と、ローカルMCPで30本の操作・入力を照合してモデル未登録のシーンを読める実例の計3件も必須。 |
 
 試験を移設する場合も参照試験との対応を記録し、同数という理由だけで合格にしない。公開ガイドには再現手順、観測結果、未検証の範囲を載せる。内部ファイル名、番組構成や私用設定を含む照合記録は著者用に保管する。公式サイトの変更は別件として判断する。
 
