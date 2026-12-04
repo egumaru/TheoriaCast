@@ -4,7 +4,9 @@
 
 **This guide is for an unreleased Studio control foundation source candidate.** The public materials currently include the guides and a sample cue. Running the commands requires a copy of the candidate source.
 
-On Windows, start a local control server, play a cue that turns the stage blue, read the saved color through the API, and export the scene as JSON. You can complete the exercise with no models. Speech synthesis, Unity rendering, OBS broadcasting and remote show operation are outside the scope of this candidate.
+On Windows, start a local control server, play a cue that turns the stage blue, read the saved color through the API, and export the scene as JSON. You can complete the exercise with no models.
+
+This exercise controls a scene on your PC. Editing and approving a line on a phone and checking its delivery on the broadcast PC are planned features. Speech synthesis, Unity rendering and broadcasting through OBS require a separate production setup.
 
 ## Start a local studio
 
@@ -68,7 +70,7 @@ The last two lines should print `saved-blue` and `#284C70` from the exported fil
 
 - If the browser cannot connect, check the address printed at startup. The assigned port can change.
 - If the API returns 401, reload the connection file for the active profile.
-- To try a simulated production cue, run `dotnet run --project examples/TheoriaCast.Assistant.Mock -c Release --no-build --no-restore`. The values `completed: 1` and `confirmed_lines: 1` confirm receipt of the mock delivery notification.
+- To try a simulated assistant run, run `dotnet run --project examples/TheoriaCast.Assistant.Mock -c Release --no-build --no-restore`. The values `completed: 1` and `confirmed_lines: 1` count a simulated delivery notification. Human approval and audio playback are outside this example.
 
 ## Rights and credits
 
