@@ -6,7 +6,7 @@
 
 Windows 上で制御サーバーを起動し、背景が青に変わる演出を再生します。保存した色を API で読み取り、シーンを JSON に書き出すところまで、モデルなしで試せます。
 
-この演習で操作するのは手元の PC のシーンです。スマホから台詞を編集・承認し、その結果を配信 PC で確認する機能は設計段階です。音声合成、Unity による描画、OBS への配信には別の制作環境が必要です。
+この演習で操作するのは手元の PC のシーンです。遠隔監督には、スマホで進行を確認・停止し、台詞を編集・承認して、配信 PC の実行結果をスマホで受け取る設計があります。この経路は未実装です。音声合成、Unity による描画、OBS への配信には別の制作環境が必要です。
 
 ## 用意するもの
 
@@ -25,7 +25,7 @@ dotnet run --project src/TheoriaCast.Control -c Release --no-build --no-launch-p
 
 ## 演出を再生する
 
-別の PowerShell を開き、同じソースの展開先で以下を実行します。初回用の独立した `tutorial` プロファイルを使います。接続ファイルには認証用トークンが入っています。ログや配布物には含めないでください。
+別の PowerShell を開き、同じソースの展開先で以下を実行します。サーバーは同じ PC からの接続だけを受け付けます。`tutorial` の接続ファイルには、そのプロファイルの制御 API と MCP に使うローカル専用のトークンが入っています。ログや配布物には含めないでください。
 
 ```powershell
 $connection = Get-Content "$env:LOCALAPPDATA/TheoriaCast/profiles/tutorial/connection.json" -Raw | ConvertFrom-Json
@@ -52,7 +52,7 @@ $state.scene.output.background
 
 ## プリセットを書き出す
 
-次の操作で現在の配置を保存し、ユーザーのドキュメントフォルダーに `blue-stage-preset.json` を書き出します。ファイルにはシーンの状態が入ります。最初に登録した演出の手順は `GET /api/actions/sample-blue-stage` で別に取得できます。
+次の操作で現在の配置を保存し、ドキュメントフォルダーに `blue-stage-preset.json` を書き出します。同名ファイルは上書きされます。以前のファイルを残す場合は `$destination` のファイル名を変更してください。最初に登録した演出の手順は `GET /api/actions/sample-blue-stage` で別に取得できます。
 
 ```powershell
 Invoke-RestMethod "$server/api/presets" -Method Post -Headers $headers -ContentType application/json -Body '{"id":"saved-blue","label":"Blue preview"}' | Out-Null
@@ -75,3 +75,5 @@ $saved.preset.output.background
 ## 素材とクレジット
 
 ソースと合成サンプルには Apache-2.0、依存パッケージには各ライセンスが適用されます。同梱の `LICENSE`、`THIRD_PARTY_NOTICES.txt`、`CONTENT-POLICY.txt` を確認してください。この演習は出演・音楽のない制御例です。映像を制作する際は「出演」に使用モデルと権利者、「音楽生成」に実際のツールと必要な音源クレジット、「映像制作」に制作者を記載し、個別の素材条件に従います。
+
+[公開サンプルに適用されるライセンス](../../LICENSE)

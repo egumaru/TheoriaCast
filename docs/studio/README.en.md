@@ -2,11 +2,11 @@
 
 [日本語](README.md) · [Scope and verification record (Japanese)](readiness.md)
 
-**This guide is for an unreleased Studio control foundation source candidate.** The public materials currently include the guides and a sample cue. Running the commands requires a copy of the candidate source.
+**This guide is for an unreleased Studio control foundation source candidate.** Only the guides and a sample cue are available to the public for this exercise. Running the commands requires a copy of the candidate source.
 
 On Windows, start a local control server, play a cue that turns the stage blue, read the saved color through the API, and export the scene as JSON. You can complete the exercise with no models.
 
-This exercise controls a scene on your PC. Editing and approving a line on a phone and checking its delivery on the broadcast PC are planned features. Speech synthesis, Unity rendering and broadcasting through OBS require a separate production setup.
+This exercise controls a scene on your PC. The remote supervision design allows an operator to monitor and stop a show, edit and approve a line on a phone, and receive the broadcast PC's execution result on that phone. This workflow is unimplemented. Speech synthesis, Unity rendering and broadcasting through OBS require a separate production setup.
 
 ## Start a local studio
 
@@ -25,7 +25,7 @@ Open the local address printed in the terminal, removing the trailing `/mcp` for
 
 ## Play a cue
 
-Open a second PowerShell in the extracted source directory. Use the dedicated `tutorial` profile for this example. Its connection file holds a bearer token. Keep it out of logs and shared files.
+Open a second PowerShell in the extracted source directory. The server only accepts connections from the same PC. The `tutorial` profile's connection file holds the local bearer token for that profile's control API and MCP endpoint. Keep it out of logs and shared files.
 
 ```powershell
 $connection = Get-Content "$env:LOCALAPPDATA/TheoriaCast/profiles/tutorial/connection.json" -Raw | ConvertFrom-Json
@@ -52,7 +52,7 @@ $state.scene.output.background
 
 ## Export the scene preset
 
-Save the current scene and write `blue-stage-preset.json` in your Documents folder. To retrieve the original sequence of steps as well, request `GET /api/actions/sample-blue-stage`.
+Save the current scene and write `blue-stage-preset.json` in your Documents folder. This overwrites an existing file of the same name. To keep an earlier export, change the filename in `$destination`. To retrieve the original sequence of steps as well, request `GET /api/actions/sample-blue-stage`.
 
 ```powershell
 Invoke-RestMethod "$server/api/presets" -Method Post -Headers $headers -ContentType application/json -Body '{"id":"saved-blue","label":"Blue preview"}' | Out-Null
@@ -75,3 +75,5 @@ The last two lines should print `saved-blue` and `#284C70` from the exported fil
 ## Rights and credits
 
 The source and synthetic example use Apache-2.0. Dependencies retain their respective licenses. See the candidate's `LICENSE`, `THIRD_PARTY_NOTICES.txt` and `CONTENT-POLICY.txt`. This exercise has no performers or soundtrack. For a rendered production, credit the actual cast or model and rights holder, the tools and required attribution for generated music, and the video creator according to the assets' terms.
+
+[License for the public sample](../../LICENSE)
