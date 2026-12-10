@@ -16,6 +16,9 @@ internal sealed class MusicEndpoints(MusicStore store, ILogger<MusicEndpoints> l
         new("POST","/tracks/{id}/section-retake","sectionRetake",Client,Json),
         new("GET","/version","version",Client),
         new("POST","/creator/mix-projects","mixProjects",Client,Json),
+        new("GET","/creator/remaster/presets","remasterPresets",Client),
+        new("POST","/creator/remaster","remaster",Client,Json),
+        new("GET","/creator/jobs/{id}/remaster.wav","remasterAudio",Client),
         new("GET","/creator/jobs/{id}","exportJob",Client),
         new("GET","/creator/jobs/{id}/download","exportFile",Client),
         new("GET","/jobs","jobs",Client), new("POST","/jobs","submit",Client,Json),
@@ -63,6 +66,12 @@ internal sealed class MusicEndpoints(MusicStore store, ILogger<MusicEndpoints> l
                 case "diagnoseDraft":
                 case "diagnoseVocalTake": return Result(store.DiagnoseVocalTake(await Body<VocalDiagnosisRequest>()));
                 case "mixProjects": return Result(store.MixProjects(await Body<MixProjectCommand>()));
+                case "remasterPresets": return Result(new[]{"gentle","standard","strong"}.Select(p=>new RemasterSettings(p).Resolve()));
+                case "remaster":
+                    var render=await Body<CreatorExport>();
+                    if(render.kind!="remaster")throw new ArgumentException("Select remaster.");
+                    return Result(store.Export(render),202);
+                case "remasterAudio": return new(200,Body:await store.RemasterAudio(id,ct),ContentType:"audio/wav",EnableRanges:true);
                 case "exportJob": return Result(store.GetExport(id));
                 case "exportFile": return new(200,Body:store.ExportFile(id,ct),ContentType:"application/zip",EnableRanges:true);
                 case "jobs": return Result(store.Jobs());

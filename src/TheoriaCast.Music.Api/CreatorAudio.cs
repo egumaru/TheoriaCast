@@ -9,7 +9,7 @@ using System.Text.Json.Nodes;
 
 namespace TheoriaCast.Music.Api;
 
-public sealed class CreatorAudio
+public sealed partial class CreatorAudio
 {
     private const int Rate=48000;
     private readonly string ffmpeg;
@@ -41,6 +41,7 @@ public sealed class CreatorAudio
 
     internal async Task<JsonObject> Render(ExportJob job,Track track,string directory,CancellationToken ct)
     {
+        if(job.request.kind=="remaster")return await RemasterPackage(job,track,directory,ct);
         string master=track.file_path;
         await using (var wave=File.OpenRead(master))
             if (Convert.ToHexStringLower(await SHA256.HashDataAsync(wave,ct))!=job.source_sha256)

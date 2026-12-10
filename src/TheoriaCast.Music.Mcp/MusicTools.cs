@@ -63,6 +63,8 @@ public sealed class MusicTools : IMcpToolProvider
     public Task<TunedLoop> TuneLoop(LoopSuggestion request,CancellationToken cancellationToken)=>store.TuneLoop(request,cancellationToken);
     [DisplayName("get_export"),Description("Read the state of an export job and its output recipe and download path.")]
     public ExportJob ExportJob(string id)=>store.GetExport(id);
+    [DisplayName("remaster_track"),Description("Create a separate distribution master from a shelf track. Presets gentle, standard and strong support manual overrides. Poll get_export for before/after measurements, verification and the WAV/recipe ZIP.")]
+    public ExportJob RemasterTrack(string track,RemasterSettings? settings=null)=>store.Export(new(track,"remaster"){remaster=settings});
     [DisplayName("export_track"),Description("Render a tuned loop from a shelf take. Use kind loop and loop {start,end,crossfade_ms}, then poll get_export.")]
     public ExportJob ExportTrack(CreatorExport request)=>store.Export(request);
     [DisplayName("get_music_versions"),Description("Identify the connected shelf and its DTM API release.")]

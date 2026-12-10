@@ -33,6 +33,7 @@ if (args is ["--calibrate-vocals",var observations,var report])
 var root=Directory.CreateTempSubdirectory("theoria-store-test-");
 try
 {
+    await RemasterChecks.Check(Path.Combine(root.FullName,"remaster"));
     await ProjectMixChecks.Check(Path.Combine(root.FullName,"dtm"));
     var types=new[]{"generate_bgm","edit","mix"};
     var node=new NodeReport("A",true,10000,"idle",types);

@@ -21,9 +21,10 @@ public sealed partial class MusicStore
     }
     public ExportJob Export(CreatorExport request)
     {
-        if(request.kind!="loop") throw new ArgumentException("Choose a loop export.");
         var track=GetTrack(request.track);
-        CreatorAudio.CheckLoop(request.loop,DurationOf(track));
+        if(request.kind=="remaster")request=request with {remaster=(request.remaster??new()).Resolve()};
+        else if(request.kind=="loop")CreatorAudio.CheckLoop(request.loop,DurationOf(track));
+        else throw new ArgumentException("Unknown export kind.");
         string? sha=(string?)track.provenance["sha256"];
         if(sha==null || !IsHash(sha))throw new InvalidDataException("Missing source hash.");
         var id=Id();var date=DateTimeOffset.UtcNow;
@@ -58,6 +59,8 @@ public sealed partial class MusicStore
     {
         var job=GetExport(id);
         if (job.state!="done") throw new InvalidOperationException("書き出しは完了していません。");
+        if(job.request.kind=="remaster" && (string?)job.recipe?["verification"]?["status"]!="verified")
+            throw new InvalidOperationException("検証済みのレシピがありません。");
         if(job.request.kind=="project_mix")return MixZip(job,ct);
         return File.OpenRead(Path.Combine(ExportDirectory,id+".zip"));
     }

@@ -6,6 +6,12 @@ using TheoriaCast.Music;
 using TheoriaCast.Music.Api;
 using TheoriaCast.Music.Mcp;
 
+if (args.FirstOrDefault() == "remaster")
+{
+    await CreatorAudio.RemasterCommand(args[1..],CancellationToken.None);
+    return;
+}
+
 if (args.FirstOrDefault() == "worker")
 {
     await MusicWorker.Run(args[1..]);
