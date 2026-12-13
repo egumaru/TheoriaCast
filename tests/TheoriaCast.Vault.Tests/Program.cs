@@ -245,7 +245,8 @@ try
     catalog.Update(id,"published",approval with {Slug="test__--track"});
     Check(reader.Public(new()).Single().Id=="test__--track","shared slug rules");
     using(var confirmed=new MemoryStream(Encoding.UTF8.GetBytes(siteJson)))
-        await catalog.ImportSite(confirmed,storage,"catalog",default,allowMassWithdrawal:true);
+        Check((await catalog.ImportSite(confirmed,storage,"catalog",default,allowMassWithdrawal:true)).Reason==null,
+            "confirmed preview withdrawal committed");
     Check(reader.Public(new()).Count==0,"omitted preview in nonempty snapshot");
     catalog.Update(id,"hold");
     Directory.CreateDirectory(Path.Combine(root,"site-track"));

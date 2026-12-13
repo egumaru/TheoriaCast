@@ -72,9 +72,9 @@ public sealed partial class Catalog
 
         // A missing file is meaningful only when its mount is online. Do not hold the writer lock while hashing.
         storage.CheckMount(mount);
-        using var tx=db.BeginTransaction();
+        using var tx=db.BeginTransaction(deferred:false);
         // Compare the same public surface before and after applying the snapshot under the writer lock.
-        var publicBefore=Rows("SELECT slug FROM vault_public",r=>r.GetString(0));
+        var publicBefore=allowMassWithdrawal?[]:Rows("SELECT slug FROM vault_public",r=>r.GetString(0));
         foreach(var (item,slug,error) in staged)
         {
             ct.ThrowIfCancellationRequested();
@@ -143,14 +143,15 @@ public sealed partial class Catalog
             """);
         ct.ThrowIfCancellationRequested();
         storage.CheckMount(mount);
-        if(!allowMassWithdrawal && publicBefore.Count>0)
+        if(publicBefore.Count>0)
         {
             var publicAfter=Rows("SELECT slug FROM vault_public",r=>r.GetString(0));
             int removed=publicBefore.Except(publicAfter,StringComparer.Ordinal).Count();
             if(removed>publicBefore.Count/2)
             {
                 tx.Rollback();
-                return new(result.Batch,[]) {Reason="mass_withdrawal_requires_confirmation",
+                var failures=result.Rows.Where(row=>row.Outcome=="failed").ToList();
+                return new(result.Batch,failures) {Reason="mass_withdrawal_requires_confirmation",
                     PublicBefore=publicBefore.Count,WouldWithdraw=removed};
             }
         }

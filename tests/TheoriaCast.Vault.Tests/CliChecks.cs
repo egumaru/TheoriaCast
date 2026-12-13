@@ -102,9 +102,9 @@ internal static class CliChecks
             listing.Add(JsonSerializer.SerializeToElement(new {slug,title=slug,file="song.wav"}));
         }
         string Set(int count)=>JsonSerializer.Serialize(listing.Take(count));
-        async Task ApproveCompanions()
+        async Task ApproveCompanions(IEnumerable<string> slugs)
         {
-            foreach(var slug in companions)
+            foreach(var slug in slugs)
             {
                 var asset=catalog.Search(new(slug)).Single();
                 catalog.Update(asset.Id,"adopted",license:"egumarumusic");
@@ -113,10 +113,24 @@ internal static class CliChecks
             }
         }
         check((await Cli("site",Set(4))).Code==0,"ordinary full import");
-        await ApproveCompanions();
+        await ApproveCompanions(companions);
         check((await Cli("site",Set(2))).Code==0 && catalog.Public(new()).Count==2,"exactly half does not require confirmation");
         check((await Cli("site",Set(4))).Code==0 && catalog.Public(new()).Count==2,"relisting is private");
-        await ApproveCompanions();
+        await ApproveCompanions(["two"]);
+        const string brokenListing="""[{"slug":"theme","title":"new","file":"sample.wav"},{"slug":"one","title":"one","file":"../invalid.wav"}]""";
+        var failedRow=await Cli("site",brokenListing);
+        using(var details=JsonDocument.Parse(failedRow.Output))
+        {
+            var rejection=details.RootElement;
+            var failed=rejection.GetProperty("rows").EnumerateArray().Single();
+            check(failedRow.Code==1 && rejection.GetProperty("publicBefore").GetInt32()==3
+                && rejection.GetProperty("wouldWithdraw").GetInt32()==2 && failed.GetProperty("slug").GetString()=="one"
+                && failed.GetProperty("outcome").GetString()=="failed" && catalog.Public(new()).Count==3,
+                "two of three rejected with failed row diagnostics");
+        }
+        check((await Cli("site",Set(2))).Code==0 && catalog.Public(new()).Count==2,"one of three accepted");
+        check((await Cli("site",Set(4))).Code==0,"restore listings before reapproval");
+        await ApproveCompanions(["two","three"]);
         priorLog=LoggedRows();
         var mass=await Cli("site",Set(1));
         using(var report=JsonDocument.Parse(mass.Output))
