@@ -86,7 +86,10 @@ public static class Delivery
             if((job.spec.type is "generate_vocal" or "regen_reading_fix" or "retake_section") && origin["singing_check"]?["passed"]==null)
                 throw new InvalidDataException("歌唱照合がありません。");
             origin["job_id"]=id; origin["node"]=job.node; origin["file"]="master.wav";
-            origin["sha256"]=Hash(master);
+            var digest=Hash(master);
+            if(origin["sha256"] is {} declared && !string.Equals(declared.ToString(),digest,StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("受け取った原盤と出自のハッシュが一致しません。");
+            origin["sha256"]=digest;
             var files=CompositionFiles.Materials.Where(name=>File.Exists(Path.Combine(stage,name))).ToArray();
             origin["materials"]=JsonSerializer.SerializeToNode(files);
             if (files.Contains("generation.json") || job.spec.replay!=null)

@@ -46,7 +46,7 @@ public sealed partial class Catalog(SqliteConnection db)
         catch { connection.Dispose(); throw; }
     }
 
-    const int CurrentVersion=2;
+    const int CurrentVersion=3;
     int Version(string part) => Rows("SELECT version FROM vault_schema WHERE part=$p0",r=>r.GetInt32(0),part).SingleOrDefault();
     public void Migrate(SqliteTransaction tx)
     {
@@ -84,6 +84,7 @@ public sealed partial class Catalog(SqliteConnection db)
           preview TEXT REFERENCES vault_assets(id),genre TEXT,category TEXT);
         CREATE INDEX IF NOT EXISTS vault_site_full ON vault_site(full_asset);
         CREATE INDEX IF NOT EXISTS vault_site_preview ON vault_site(preview);
+        CREATE TABLE IF NOT EXISTS vault_site_absent(slug TEXT PRIMARY KEY REFERENCES vault_site(slug) ON DELETE CASCADE);
         CREATE TABLE IF NOT EXISTS vault_schema(part TEXT PRIMARY KEY, version INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS vault_changes(
           event INTEGER PRIMARY KEY, old_sha TEXT NOT NULL, new_sha TEXT NOT NULL, store TEXT NOT NULL,
@@ -95,10 +96,14 @@ public sealed partial class Catalog(SqliteConnection db)
         """;
     const string PublicView = """
         DROP VIEW IF EXISTS vault_public;
+        DROP VIEW IF EXISTS vault_listed;
+        CREATE VIEW vault_listed AS
+          SELECT slug,full_asset,preview FROM vault_site s
+          WHERE NOT EXISTS(SELECT 1 FROM vault_site_absent x WHERE x.slug=s.slug);
         CREATE VIEW vault_public AS
           SELECT public_title AS title,kind,slug,license,method FROM vault_assets
-          WHERE visibility='public' AND status='published' AND license='egumarumusic'
-            AND EXISTS(SELECT 1 FROM vault_site s WHERE s.slug=vault_assets.slug AND vault_assets.id IN (s.full_asset,s.preview))
+          WHERE visibility='public' AND license='egumarumusic'
+            AND EXISTS(SELECT 1 FROM vault_listed s WHERE s.slug=vault_assets.slug AND vault_assets.id IN (s.full_asset,s.preview))
             AND kind IN ('audio','video','image') AND method IN ('withheld','remaster','original','edit');
         """;
 
@@ -138,6 +143,21 @@ public sealed partial class Catalog(SqliteConnection db)
         return sha.ToLowerInvariant();
     }
 
+    public string? LocationHash(Location location) => Lookup(location).Sha;
+
+    (string? Id,string? Sha,string? Key) Lookup(Location l)
+    {
+        Storage.Validate(l);
+        bool windows=OperatingSystem.IsWindows() && l.Store=="local";
+        if(windows)db.CreateCollation("vault_path",StringComparer.OrdinalIgnoreCase.Compare);
+        var match=windows?" COLLATE vault_path":"";
+        return Rows("""
+            SELECT v.asset,a.sha,v.locator FROM vault_locations v JOIN vault_assets a ON a.id=v.asset
+            WHERE v.store=$p0 AND v.mount=$p1 AND v.member=$p2 AND v.locator=$p3
+            """+match,r=>(Id:r.GetString(0),Sha:r.GetString(1),Key:r.GetString(2)),l.Store,l.Mount,l.Member,l.Key)
+            .SingleOrDefault();
+    }
+
     // Trusted storage receipts only. The caller owns the transaction.
     public string Attach(Receipt receipt, SqliteTransaction tx)
     {
@@ -146,21 +166,17 @@ public sealed partial class Catalog(SqliteConnection db)
         ArgumentNullException.ThrowIfNull(a);
         ArgumentNullException.ThrowIfNull(fp);
         ArgumentNullException.ThrowIfNull(a.Location);
-        var l = a.Location;
-        Storage.Validate(l);
+        var l=a.Location;
+        var old=Lookup(l);
         fp=fp with { Sha256=Digest(fp.Sha256) };
-        bool windows=OperatingSystem.IsWindows() && l.Store=="local";
-        if(windows)db.CreateCollation("vault_path",StringComparer.OrdinalIgnoreCase.Compare);
-        var match=windows?" COLLATE vault_path":"";
-        var old=Rows("""
-            SELECT v.asset,a.sha,v.locator FROM vault_locations v JOIN vault_assets a ON a.id=v.asset
-            WHERE v.store=$p0 AND v.mount=$p1 AND v.member=$p2 AND v.locator=$p3
-            """+match,r=>(Id:r.GetString(0),Sha:r.GetString(1),Key:r.GetString(2)),l.Store,l.Mount,l.Member,l.Key)
-            .SingleOrDefault();
         bool changed=old.Id!=null && old.Sha!=fp.Sha256;
-        if(changed || a.Replace!=null)
-            Require(changed && a.Replace is {} swap && Digest(swap.PreviousSha256)==old.Sha
-                && swap.Reason?.Trim().Length is >0 and <=256);
+        if(a.Replace is {} swap)
+        {
+            var previous=Digest(swap.PreviousSha256);
+            // Replaying a successful replacement must not revoke the new asset or duplicate its history.
+            Require(old.Id!=null && (!changed || previous==old.Sha) && swap.Reason?.Trim().Length is >0 and <=256);
+        }
+        else Require(!changed);
         Require(a.Title?.Trim().Length is >0 and <=512 && a.Kind is "audio" or "video" or "image" or "document" or "recipe" or "archive");
         Require(a.Provenance is null or {Model.Length:<=1024, Method.Length:<=2048, Decision.Length:<=4096});
         Require(fp.Bytes>=0 && Regex.IsMatch(fp.Sha256,@"\A[0-9a-f]{64}\z") && a.License is "unverified" or "egumarumusic");
@@ -229,7 +245,7 @@ public sealed partial class Catalog(SqliteConnection db)
         {
             Require(status=="published" && license==null && asset.License=="egumarumusic"
                 && asset.Status is "adopted" or "published" && Safe(publication,asset.Kind));
-            Require(Rows("SELECT 1 FROM vault_site WHERE slug=$p0 AND $p1 IN (full_asset,preview)",
+            Require(Rows("SELECT 1 FROM vault_listed WHERE slug=$p0 AND $p1 IN (full_asset,preview)",
                 r=>r.GetInt32(0),publication.Slug,id).Count==1);
         }
         Run("""

@@ -53,8 +53,11 @@ public sealed partial class Catalog
             if(temp!=null)zip!.GetEntry(wav)!.ExtractToFile(path);
             using var locked=File.OpenRead(path);
             var actual=await measure(path,ct);
+            // Compare the decimal measurements (e.g. -1.21 vs -1.20), including the exact 0.01 edge.
+            static bool Agrees(double a,double b) => Math.Abs(a-b)<=.01 ||
+                (Math.Abs(a-b)<.02 && Math.Abs((decimal)a-(decimal)b)<=0.01m);
             if(!double.IsFinite(actual.Lufs) || !double.IsFinite(actual.Peak) || actual.Peak>ceiling
-                || Math.Abs(actual.Lufs-target)>.5 || Math.Abs(actual.Lufs-lufs)>.01 || Math.Abs(actual.Peak-peak)>.01
+                || Math.Abs(actual.Lufs-target)>.5 || !Agrees(actual.Lufs,lufs) || !Agrees(actual.Peak,peak)
                 || await Storage.Hash(locked,ct)!=fp)
                 throw new InvalidDataException("Independent measurement failed.");
         }
@@ -113,8 +116,11 @@ public sealed partial class Catalog
         var fp=await storage.Measure(input,ct);
         var receipt=AutoSource(Path.GetFileNameWithoutExtension(source),input,fp);
         using var tx=db.BeginTransaction();
-        catalog.Attach(receipt with {Asset=receipt.Asset with {Replace=replace}},tx);
-        tx.Commit();
+        receipt=receipt with {Asset=receipt.Asset with {Replace=replace}};
+        catalog.Attach(receipt,tx);
+        // Check the expected old hash now. Only commit a replacement with its verified output.
+        if(replace==null)tx.Commit();
+        else tx.Rollback();
         return new(path,destination,dest,sourceRoot,receipt);
     }
 

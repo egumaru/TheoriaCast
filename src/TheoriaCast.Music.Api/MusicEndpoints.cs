@@ -25,6 +25,7 @@ internal sealed class MusicEndpoints(MusicStore store, ILogger<MusicEndpoints> l
         new("GET","/jobs/revision","revision",Client),
         new("GET","/jobs/{id}","job",Client), new("POST","/jobs/{id}/cancel","cancel",Client),
         new("GET","/tracks","tracks",Client), new("GET","/tracks/{id}","track",Client),
+        new("POST","/tracks/{id}/vault-verify","verifyTake",Client,Json),
         new("GET","/tracks/{id}/audio","audio",Client), new("GET","/tracks/{id}/captions","captions",Client),
         new("GET","/tracks/{id}/waveform","waveform",Client),
         new("GET","/tracks/{id}/materials/{name}","material",Client),
@@ -81,6 +82,9 @@ internal sealed class MusicEndpoints(MusicStore store, ILogger<MusicEndpoints> l
                 case "cancel": return Result(store.Cancel(id));
                 case "tracks": return Result(store.Tracks());
                 case "track": return Result(store.GetTrack(id));
+                case "verifyTake":
+                    await store.VerifyTake(id,await Body<TakeVerification>(),ct);
+                    return Result(store.GetTrack(id));
                 case "importSet": return Result(await CompositionFiles.Import(request.Body,ct));
                 case "packSet": return new(200,Body:CompositionFiles.Pack(await Body<CompositionDocument>()),ContentType:"application/zip");
                 case "trackSet": return new(200,Body:CompositionFiles.TrackSet(store.GetTrack(id),store.GetJob(id)),ContentType:"application/zip");

@@ -55,7 +55,6 @@ public sealed partial class MusicStore : IMusicLibrary
             PrepareShelf(db,migration);
             migration.Commit();
         }
-        FlushReviews();
     }
     private SqliteConnection Open() { var db = new SqliteConnection(connection); db.Open(); return db; }
     private static SqliteCommand Command(SqliteConnection db, string sql, params object?[] args)
@@ -221,7 +220,7 @@ public sealed partial class MusicStore : IMusicLibrary
         string dest=Path.Combine(Root,relative); Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
         string title=s.theme.Length>0?s.theme:"編集した曲";
         Run(db,"INSERT INTO tracks(id,title,folder,origin) VALUES($p0,$p1,$p2,$p3)",id,title,relative,origin.ToJsonString());
-        IndexTake(db,tx,id,stage);
+        RequireStagedTake(db,tx,id,stage);
         Run(db,"UPDATE jobs SET state='done',progress=100,detail='',lease=NULL WHERE id=$p0",id);
         if (!string.IsNullOrWhiteSpace(s.work)) Run(db,"INSERT OR REPLACE INTO works VALUES($p0,$p1)",s.work,id);
         Directory.Move(stage,dest);
@@ -229,7 +228,9 @@ public sealed partial class MusicStore : IMusicLibrary
     }
     private Track ToTrack(SqliteDataReader r) => new(r.GetString(0),r.GetString(1),"/tracks/"+r.GetString(0)+"/audio",
         Path.Combine(Root,r.GetString(2),"master.wav"),JsonNode.Parse(r.GetString(3))!,r.GetString(4),r.GetBoolean(5))
-        {vault_state=r.FieldCount>7?r.GetString(7):null};
+        {vault_state=r.FieldCount>7?r.GetString(7):null,
+         vault_reason=r.FieldCount>8?r[8] as string:null,
+         vault_previous_sha256=r.FieldCount>9?r[9] as string:null};
     public List<Track> Tracks() { using var db=Open();return Read(db,"SELECT * FROM vault_shelf ORDER BY ordinal DESC",ToTrack); }
     public Track GetTrack(string id) { using var db=Open();return Read(db,"SELECT * FROM vault_shelf WHERE id=$p0",ToTrack,id).SingleOrDefault() ?? throw new KeyNotFoundException(); }
     public CompositionDocument Generation(string id)
@@ -269,11 +270,22 @@ public sealed partial class MusicStore : IMusicLibrary
     }
     private void FlushReviews()
     {
+        using var storage=new Vault.Storage(new Dictionary<string,string>{{"music",Root}},_=>null);
         using var db=Open(); using var tx=db.BeginTransaction();
         foreach(var track in Read(db,"SELECT t.* FROM tracks t JOIN pending_exports p ON p.track=t.id",ToTrack))
         {
             string dir=Path.GetDirectoryName(track.file_path)!;
-            foreach(var file in Directory.EnumerateFiles(dir,"*.json").Where(f=>f.EndsWith(".wav.json")||f.EndsWith(".mp3.json")))
+            bool Offline(string path)=>storage.Local(new("local",Path.GetRelativePath(Root,path).Replace('\\','/'),"music"),
+                metadataOnly:true).Placeholder;
+            string[] files;
+            try
+            {
+                if(Offline(dir))continue;
+                files=Directory.EnumerateFiles(dir,"*.json").Where(f=>f.EndsWith(".wav.json")||f.EndsWith(".mp3.json")).ToArray();
+                if(files.Any(Offline))continue;
+            }
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException) {continue;}
+            foreach(var file in files)
             {
                 var side=JsonNode.Parse(File.ReadAllText(file))!;
                 side["review"]=track.provenance["review"]?.DeepClone();

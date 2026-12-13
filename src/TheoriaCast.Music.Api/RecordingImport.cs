@@ -85,7 +85,7 @@ public sealed partial class MusicStore
         var destination=Path.Combine(Root,relative);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         Run(db,"INSERT INTO tracks(id,title,folder,origin) VALUES($p0,$p1,$p2,$p3)",id,title,relative,origin.ToJsonString());
-        IndexTake(db,tx,id,stage);
+        RequireStagedTake(db,tx,id,stage);
         Directory.Move(stage,destination);
         try { tx.Commit(); }
         catch { Directory.Move(destination,stage); throw; }

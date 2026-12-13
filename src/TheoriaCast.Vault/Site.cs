@@ -113,6 +113,18 @@ public sealed partial class Catalog
             Run("INSERT INTO vault_site_log(batch,item,slug,outcome,reason) VALUES($p0,$p1,$p2,$p3,$p4)",
                 result.Batch,row.Item,slug,row.Outcome,row.Reason);
         }
+        // Each list is a complete snapshot. Keep historical mappings, but withdraw omitted slugs.
+        // Restoring a row only permits a new approval; it never restores the old grant.
+        Run("DELETE FROM vault_site_absent");
+        Run("""
+            INSERT INTO vault_site_absent(slug)
+            SELECT slug FROM vault_site EXCEPT
+            SELECT slug FROM vault_site_log WHERE batch=$p0 AND outcome='ok'
+            """,result.Batch);
+        Run("""
+            UPDATE vault_assets SET visibility='private',slug=NULL,public_title=NULL,method=NULL
+            WHERE slug IN (SELECT slug FROM vault_site_absent)
+            """);
         ct.ThrowIfCancellationRequested();
         storage.CheckMount(mount);
         tx.Commit();

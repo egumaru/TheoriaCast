@@ -86,7 +86,7 @@ public sealed partial class MusicStore
         }
         if(!File.Exists(receipt))AtomicJson(receipt,recipe);
         File.Move(wav,Path.Combine(folder,"master.wav"),true);
-        if(existing==null) IndexTake(db,tx,version.id);
+        if(existing==null) RequireStagedTake(db,tx,version.id,folder);
         Run(db,"UPDATE creator_exports SET state='done',recipe=$p0 WHERE id=$p1",JsonSerializer.Serialize(recipe),job.id);
         TrimMixAudio(db,target.project);
         tx.Commit();

@@ -36,7 +36,9 @@ public sealed partial class Storage
         // IO_REPARSE_TAG_CLOUD and its numbered variants only. Never follow junctions or symlinks.
         bool cloud=(data.Tag & 0xffff0fff)==0x9000001a;
         if(data.Attributes.HasFlag(FileAttributes.ReparsePoint) && !cloud)throw new UnauthorizedAccessException();
-        return (data.Name,cloud);
+        // Offline and recall-on-access entries may require a download even without a reparse tag.
+        const FileAttributes recall=(FileAttributes)(0x00040000|0x00400000);
+        return (data.Name,cloud || (data.Attributes & (FileAttributes.Offline|recall))!=0);
     }
 
     string Root(string mount)
@@ -53,15 +55,16 @@ public sealed partial class Storage
         it.MoveNext();
     }
 
-    public LocalFile Local(Location loc)
+    public LocalFile Local(Location loc,bool metadataOnly=false)
     {
         Validate(loc);
         if(loc.Store!="local")throw new ArgumentException();
         var root=Root(loc.Mount);
         var path=root;
-        bool cloud=false;
+        bool cloud=Path.GetPathRoot(root)!=root && Inspect(root).Cloud;
         foreach(var part in loc.Key.Split('/'))
         {
+            if(metadataOnly && cloud)throw new PlaceholderUnavailableException();
             try
             {
                 var info=Inspect(Path.Combine(path,part));

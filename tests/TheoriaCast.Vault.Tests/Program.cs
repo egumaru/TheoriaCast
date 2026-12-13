@@ -40,6 +40,45 @@ try
         await catalog.Register(asset with {Location=local with{Key="TRACK.WAV"}},storage,default);
         Check((await Detail(false)).GetProperty("locations").GetArrayLength()==3,"Windows same file");
         Check(storage.Canonical(local with{Key="TRACK.WAV"}).Key==local.Key,"actual spelling");
+        var junction=Path.Combine(root,"junction");
+        var target=Directory.CreateDirectory(Path.Combine(root,"junction-target")).FullName;
+        File.WriteAllText(Path.Combine(target,"inside.wav"),"sample");
+        var command=new System.Diagnostics.ProcessStartInfo("powershell.exe")
+            {UseShellExecute=false,CreateNoWindow=true};
+        command.Environment["J_PATH"]=junction;
+        command.Environment["J_TARGET"]=target;
+        command.ArgumentList.Add("-NoProfile");
+        command.ArgumentList.Add("-Command");
+        command.ArgumentList.Add("New-Item -ItemType Junction -Path $env:J_PATH -Target $env:J_TARGET -ErrorAction Stop | Out-Null");
+        using(var process=System.Diagnostics.Process.Start(command)!)
+        {
+            await process.WaitForExitAsync();
+            if(process.ExitCode!=0)throw new Exception("junction setup failed");
+        }
+        try {storage.Local(local with{Key="junction/inside.wav"});throw new Exception("junction");}
+        catch(UnauthorizedAccessException){passed++;}
+        using var mounted=new Storage(new Dictionary<string,string>{{"catalog",junction}},_=>null);
+        try {mounted.Local(local with{Key="inside.wav"});throw new Exception("junction mount");}
+        catch(UnauthorizedAccessException){passed++;}
+        Directory.Delete(junction,recursive:false);
+        var offlineLoc=local with{Key="offline.wav"};
+        var offlineFile=Path.Combine(root,offlineLoc.Key);
+        File.Copy(path,offlineFile);
+        File.SetAttributes(offlineFile,FileAttributes.Offline);
+        Check(storage.Local(offlineLoc,true).Placeholder,"offline metadata");
+        using(var locked=File.Open(offlineFile,FileMode.Open,FileAccess.Read,FileShare.None))
+        {
+            Check(await storage.Resolve([offlineLoc],catalog.Find(id)!,true,default)
+                is {Via:"placeholder",Base64:null},"offline response");
+            Check(await storage.Resolve([offlineLoc,local],catalog.Find(id)!,true,default)
+                is {Via:"read-file",Base64:"c2FtcGxl"},"verified copy preferred");
+        }
+        Check(await storage.Measure(offlineLoc,default)==new Fingerprint(catalog.Find(id)!.Sha256,6),"readable placeholder");
+    }
+    foreach(var ch in "*?<>")
+    {
+        try {storage.Canonical(local with {Key=$"t{ch}ack.wav"});throw new Exception("wildcard");}
+        catch(ArgumentException){passed++;}
     }
     foreach(var name in new[]{"CON","aux.WAV","test/Lpt2.txt","NUL","Com1.wav","PRN.foo","dir/COM¹"})
     {
@@ -105,6 +144,18 @@ try
     using var ro=Catalog.Open(file,true);
     var reader=new Catalog(ro);
     Check(reader.Public(new()).Single().Provenance=="配信用リマスタ","explicit metadata");
+    using(var down=new Storage(new Dictionary<string,string>{{"catalog",Path.Combine(root,"offline")}},_=>null))
+    {
+        try {await Site("[]",down);throw new Exception("unreachable snapshot");}
+        catch(IOException){Check(reader.Public(new()).Count==1,"offline snapshot has no effect");}
+    }
+    await Site("[]");
+    Check(reader.Public(new()).Count==0 && catalog.Find(id)!.Visibility=="private","omitted listing withdrawn");
+    Denied(id,approval);
+    await Site(siteJson);
+    Check(reader.Public(new()).Count==0,"no automatic republication");
+    catalog.Update(id,"published",approval);
+    Check(reader.Public(new()).Count==1,"explicit reapproval");
     Check(reader.Public(new("private")).Count==0 && reader.Public(new(),hidden).Count==0,"private title/id unsearchable");
     try {reader.Update(id,"hold");throw new Exception("read only");}
     catch(Microsoft.Data.Sqlite.SqliteException){passed++;}
@@ -172,6 +223,9 @@ try
     Check(cleared.GetProperty("site").GetArrayLength()==0 && catalog.Find(next.Id)!=null,"confirmed absence clears mapping only");
     var swappedId=await catalog.Register(asset with {Replace=new(oldHash,"corrected take")},storage,default);
     Check(swappedId!=id && (await Detail(false)).GetProperty("changes").GetArrayLength()==2,"explicit local replacement");
+    Check(await catalog.Register(asset with {Replace=new(oldHash,"corrected take")},storage,default)==swappedId
+        && (await Detail(false)).GetProperty("changes").GetArrayLength()==2,"same bytes no-op");
+    await File.WriteAllTextAsync(path,"third version");
     try{await catalog.Register(asset with {Replace=new(oldHash,"stale")},storage,default);throw new Exception("stale");}
     catch(ArgumentException){passed++;}
     var special=Directory.CreateDirectory(Path.Combine(root,"test__--track")).FullName;
@@ -180,6 +234,8 @@ try
     catalog.Update(id,"adopted");
     catalog.Update(id,"published",approval with {Slug="test__--track"});
     Check(reader.Public(new()).Single().Id=="test__--track","shared slug rules");
+    await Site(siteJson);
+    Check(reader.Public(new()).Count==0,"omitted preview in nonempty snapshot");
     catalog.Update(id,"hold");
     Directory.CreateDirectory(Path.Combine(root,"site-track"));
     await File.WriteAllTextAsync(Path.Combine(root,"site-track","preview.wav"),"sample");
@@ -231,7 +287,13 @@ try
     }
     await RejectMaster(status:"pending");
     await RejectMaster(peak:-.5);
-    await RejectMaster(lufs:-13.49);
+    await RejectMaster(lufs:-13.49,measured:-13.49);
+    await RejectMaster(lufs:-14.51,measured:-14.51);
+    await RejectMaster(lufs:-14.5,measured:-14.501);
+    await RejectMaster(measuredPeak:-1.2101);
+    await RejectMaster(measured:-14.0101);
+    Check((await Catalog.InspectMaster(archive,new("local","master.zip","catalog"),"boundary",
+        (_,_)=>Task.FromResult((-14.01,-1.21)),default)).SourceHash==hash,"inclusive decimal tolerance");
     await RejectMaster(sourceHash:"bad");
     await RejectMaster(output:hash);
     await RejectMaster(measured:-13.75);

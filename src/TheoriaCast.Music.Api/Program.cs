@@ -67,6 +67,7 @@ if(mixKeepLatest<1) throw new ArgumentException("Music:MixKeepLatest must be pos
 var exportTool=new CreatorAudio(config["Music:ExportFfmpeg"]??"ffmpeg");
 builder.Services.AddSingleton(new MusicStore(data,capabilities,exportTool){MixKeepLatest=mixKeepLatest});
 builder.Services.AddHostedService<CreatorExportWorker>();
+builder.Services.AddHostedService<ShelfVerifier>();
 builder.Services.AddSingleton<IMusicLibrary>(sp => sp.GetRequiredService<MusicStore>());
 builder.Services.AddSingleton<IApiEndpointProvider, MusicEndpoints>();
 builder.Services.AddSingleton<IMcpToolProvider, MusicTools>();

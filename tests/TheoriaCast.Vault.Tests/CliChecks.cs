@@ -59,6 +59,16 @@ internal static class CliChecks
             {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"vault_update","arguments":{"id":"theme","status":"hold"}}}
             """);
         check(blocked.Code==0 && blocked.Output.Contains("-32602") && catalog.Public(new()).Count==1,"public process rejects writes");
+        File.WriteAllText(Path.Combine(track,"sample.wav"),"new master");
+        var swap=JsonSerializer.Serialize(new[]{new {slug="theme",title="new",file="sample.wav",
+            replaceFile=new {previousSha256=catalog.Find(id)!.Sha256,reason="replace audio"}}});
+        check((await Cli("site",swap)).Code==0 && catalog.Public(new()).Count==0,"site replacement revoked");
+        var next=catalog.Search(new("new")).Single().Id;
+        catalog.Update(next,"adopted",license:"egumarumusic");
+        check((await Cli("approve",publish.Replace(id,next))).Code==0 && (await Cli("site",swap)).Code==0
+            && catalog.Public(new()).Count==1,"site replacement replay retains explicit approval");
+        check((await Cli("site","[]")).Code==0 && catalog.Public(new()).Count==0,"empty snapshot CLI");
+        check((await Cli("site",swap)).Code==0 && catalog.Public(new()).Count==0,"relisting is private");
         var second=await Cli("internal","""
             {"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}
             {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"vault_get","arguments":{"id":"x","content":true}}}

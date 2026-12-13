@@ -110,4 +110,13 @@ public record Track(string id, string title, string audio, [property:System.Text
     string status, bool favorite)
 {
     public string? vault_state {get;init;}
+    public string? vault_reason {get;init;}
+    public string? vault_previous_sha256 {get;init;}
+    public string? vault_action => vault_reason switch
+    {
+        "replacement_required"=>"approve_replacement",
+        "origin_hash" or "job_hash" or "invalid_origin"=>"check_origin",
+        _ when vault_state is "pending" or "placeholder"=>"verify",
+        _=>null
+    };
 }
