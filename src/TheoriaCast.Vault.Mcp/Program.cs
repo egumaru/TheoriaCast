@@ -21,19 +21,31 @@ try
     if(args[0]=="import")
     {
         // Offline receipts from a trusted scanner only. This operation has no MCP binding.
-        using var tx=db.BeginTransaction();
+        int row=0,failures=0;
         while(Console.ReadLine() is {} line)
         {
-            var receipt=JsonSerializer.Deserialize<Receipt>(line,json) ?? throw new ArgumentException();
-            catalog.Attach(receipt,tx);
+            row++;
+            try
+            {
+                var receipt=JsonSerializer.Deserialize<Receipt>(line,json)??throw new ArgumentException();
+                using var tx=db.BeginTransaction();
+                var id=catalog.Attach(receipt,tx);
+                tx.Commit();
+                Console.WriteLine(JsonSerializer.Serialize(new {row,id,metadataDiffers=catalog.Differs(id,receipt.Asset)},json));
+            }
+            catch(Exception e) when(e is JsonException or ArgumentException or InvalidOperationException
+                or NullReferenceException or Microsoft.Data.Sqlite.SqliteException)
+            {
+                Console.Error.WriteLine($"Import failed at row {row} ({e.GetType().Name}).");
+                failures++;
+            }
         }
-        tx.Commit();
-        return 0;
+        return failures>0?1:0;
     }
     if(args[0]=="approve")
     {
         var p=JsonSerializer.Deserialize<ReleaseRequest>(Console.ReadLine()!,json) ?? throw new ArgumentException();
-        catalog.Update(p.Id,"published",p.Publication,"egumarumusic");
+        catalog.Update(p.Id,"published",p.Publication??throw new ArgumentException());
         return 0;
     }
     using var storage=readOnly?null:new Storage(
@@ -41,8 +53,9 @@ try
         name=>Environment.GetEnvironmentVariable("THEORIACAST_VAULT_"+name.ToUpperInvariant()+"_TOKEN"));
     if(args[0]=="site")
     {
-        await catalog.ImportSite(Console.OpenStandardInput(),storage!,Setting("SITE_MOUNT"),default);
-        return 0;
+        var report=await catalog.ImportSite(Console.OpenStandardInput(),storage!,Setting("SITE_MOUNT"),default);
+        Console.WriteLine(JsonSerializer.Serialize(report,json));
+        return report.Rows.Any(r=>r.Outcome=="failed")?1:0;
     }
     var server=new Server(catalog,storage,json);
     await server.Serve(Console.In,Console.Out,Console.Error);
@@ -57,7 +70,7 @@ catch(Exception e)
 
 record ReleaseRequest(string Id,Approval Publication);
 
-public sealed class Server(Catalog catalog,Storage? storage,JsonSerializerOptions json)
+public sealed class Server(Catalog catalog,Storage? storage,JsonSerializerOptions json,Func<long>? nowMillis=null)
 {
     const int MaxFrame=32768;
     bool Internal => storage!=null;
@@ -85,6 +98,7 @@ public sealed class Server(Catalog catalog,Storage? storage,JsonSerializerOption
                 ["title"]=Text("Private name"),["kind"]=Text("audio, video, image, recipe, document or archive"),
                 ["location"]=Schema(new(){["store"]=Text("local, gdrive or onedrive"),["key"]=Text("Relative path or item ID"),
                     ["mount"]=Text("Local root name"),["member"]=Text("Local archive entry")},"store","key"),
+                ["replace"]=Schema(new(){["previousSha256"]=Text("Expected old digest"),["reason"]=Text("Replacement decision")},"previousSha256","reason"),
                 ["primary"]=new{type="boolean"},["license"]=Text("unverified or egumarumusic"),["provenance"]=evidence
             },"title","kind","location"),false);
             Tool("vault_update","Set review status and revoke public visibility. Does not publish.",Schema(new(){
@@ -122,7 +136,7 @@ public sealed class Server(Catalog catalog,Storage? storage,JsonSerializerOption
             case "vault_register" when storage!=null:
                 var registration=a.Deserialize<Registration>(json)!;
                 var key=await catalog.Register(registration,storage,ct);
-                return new {id=key};
+                return new {id=key,metadataDiffers=catalog.Differs(key,registration)};
             case "vault_update" when storage!=null:
                 Only(a,"id","status","license","provenance");
                 catalog.Update(Required(a,"id"),Required(a,"status"),license:(string?)a["license"],
@@ -140,16 +154,18 @@ public sealed class Server(Catalog catalog,Storage? storage,JsonSerializerOption
         string Error(int code,string message)=>JsonSerializer.Serialize(new {jsonrpc="2.0",id,error=new{code,message}},json);
         try
         {
-            long now=Environment.TickCount64;
+            long now=nowMillis?.Invoke()??Environment.TickCount64;
             while(requests.TryPeek(out var at) && now-at>=60000) requests.Dequeue();
             bool limited=requests.Count>=60;
             if(!limited)requests.Enqueue(now);
             var msg=JsonSerializer.Deserialize<JsonObject>(line,json)??throw new ArgumentException();
             id=msg["id"];
+            if(msg.ContainsKey("id") && id==null)return Error(-32600,"Invalid request");
             if(id is not null && id.GetValueKind() is not (JsonValueKind.String or JsonValueKind.Number))
             { id=null; return Error(-32600,"Invalid request"); }
             if(limited) {status="limited";return id==null?null:Error(-32029,"Too many requests");}
-            if((string?)msg["jsonrpc"]!="2.0")return Error(-32600,"Invalid request");
+            if(msg["jsonrpc"]?.GetValueKind()!=JsonValueKind.String || (string?)msg["jsonrpc"]!="2.0"
+               || msg["method"]?.GetValueKind()!=JsonValueKind.String)return Error(-32600,"Invalid request");
             var method=Required(msg,"method");
             if(id==null) {status="notification";return null;}
             if(!initialized && method is not ("initialize" or "ping"))return Error(-32002,"Initialize first");
@@ -172,13 +188,23 @@ public sealed class Server(Catalog catalog,Storage? storage,JsonSerializerOption
                     action=name;
                     using(var timeout=new CancellationTokenSource(TimeSpan.FromMinutes(5)))
                     {
-                        var answer=await Call(name,parameters["arguments"]?.AsObject()??new(),timeout.Token);
-                        result=new {content=new[]{new{type="text",text=JsonSerializer.Serialize(answer,json)}}};
+                        var arguments=parameters["arguments"]?.AsObject()??new();
+                        try
+                        {
+                            var answer=await Call(name,arguments,timeout.Token);
+                            result=new {content=new[]{new{type="text",text=JsonSerializer.Serialize(answer,json)}}};
+                        }
+                        catch(Exception ex) when(ex is not JsonException)
+                        {
+                            var text=ex is PlaceholderUnavailableException?"placeholder":"Invalid arguments or unavailable resource";
+                            result=new {isError=true,content=new[]{new{type="text",text}}};
+                            status="tool_failed";
+                        }
                     }
                     break;
                 default:return Error(-32601,"Method not found");
             }
-            status="ok";
+            if(status!="tool_failed")status="ok";
             return JsonSerializer.Serialize(new {jsonrpc="2.0",id,result},json);
         }
         catch(Exception) {return Error(-32602,"Invalid request or unavailable resource");}
@@ -199,10 +225,16 @@ public sealed class Server(Catalog catalog,Storage? storage,JsonSerializerOption
                     if(line.Length<=MaxFrame)line.Append(buf[i]);
                     continue;
                 }
-                var response=await Handle(line.Length>MaxFrame?"":line.ToString(),audit);
-                line.Clear();
-                if(response!=null) {await output.WriteLineAsync(response);await output.FlushAsync();}
+                await Dispatch();
             }
+        }
+        if(line.Length>0)await Dispatch();
+
+        async Task Dispatch()
+        {
+            var response=await Handle(line.Length>MaxFrame?"":line.ToString(),audit);
+            line.Clear();
+            if(response!=null) {await output.WriteLineAsync(response);await output.FlushAsync();}
         }
     }
 }

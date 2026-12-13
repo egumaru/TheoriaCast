@@ -35,6 +35,17 @@ try
     var meta=await Detail(false);
     Check(meta.GetProperty("locations").GetArrayLength()==3,"replicas");
     Check(meta.GetProperty("retrieval").GetProperty("Base64").ValueKind==JsonValueKind.Null,"reference default");
+    if(OperatingSystem.IsWindows())
+    {
+        await catalog.Register(asset with {Location=local with{Key="TRACK.WAV"}},storage,default);
+        Check((await Detail(false)).GetProperty("locations").GetArrayLength()==3,"Windows same file");
+        Check(storage.Canonical(local with{Key="TRACK.WAV"}).Key==local.Key,"actual spelling");
+    }
+    foreach(var name in new[]{"CON","aux.WAV","test/Lpt2.txt","NUL","Com1.wav","PRN.foo","dir/COM¹"})
+    {
+        try{ Storage.Validate(local with{Key=name});throw new Exception("reserved name");}
+        catch(ArgumentException){passed++;}
+    }
     await File.WriteAllTextAsync(path,"tamper");
     try {await catalog.Register(asset,storage,default);throw new Exception("rebound existing key");}
     catch(ArgumentException) {Check(catalog.Search(new()).Count==1,"collision rollback");}
@@ -63,7 +74,34 @@ try
         try {catalog.Update(id,"published",unsafeRelease);throw new Exception("unsafe");}
         catch(ArgumentException){passed++;}
     }
-    catalog.Update(id,"published",new("リリース曲","release-track","remaster"));
+    async Task<SiteImport> Site(string data,Storage? source=null)
+    {
+        using var body=new MemoryStream(Encoding.UTF8.GetBytes(data));
+        return await catalog.ImportSite(body,source??storage,"catalog",default);
+    }
+    var folder=Directory.CreateDirectory(Path.Combine(root,"release-track")).FullName;
+    var trackFile=Path.Combine(folder,"test.wav");
+    await File.WriteAllTextAsync(trackFile,"sample");
+    const string siteJson="""[{"slug":"release-track","title":"別のタイトル","file":"test.wav"}]""";
+    await Site(siteJson);
+    var approval=new Approval("リリース曲","release-track","remaster");
+    void Denied(string assetId,Approval release)
+    {
+        try {catalog.Update(assetId,"published",release);throw new Exception("approved");}
+        catch(ArgumentException){Check(catalog.Find(assetId)!.Visibility=="private","approval denied");}
+    }
+    foreach(var state in new[]{"unreviewed","hold","reviewed","rejected"})
+    {
+        catalog.Update(id,state);
+        Denied(id,approval);
+    }
+    catalog.Update(id,"adopted",license:"unverified");
+    Denied(id,approval);
+    Check(catalog.Find(id)!.License=="unverified","approval preserves license");
+    catalog.Update(id,"adopted",license:"egumarumusic");
+    Denied(id,approval with {Slug="missing"});
+    Denied(hidden,approval);
+    catalog.Update(id,"published",approval);
     using var ro=Catalog.Open(file,true);
     var reader=new Catalog(ro);
     Check(reader.Public(new()).Single().Provenance=="配信用リマスタ","explicit metadata");
@@ -71,7 +109,8 @@ try
     try {reader.Update(id,"hold");throw new Exception("read only");}
     catch(Microsoft.Data.Sqlite.SqliteException){passed++;}
     var json=new JsonSerializerOptions(JsonSerializerDefaults.Web){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow};
-    var server=new Server(reader,null,json);
+    long time=0;
+    var server=new Server(reader,null,json,()=>time);
     string Request(string method,object? parameters=null)=>JsonSerializer.Serialize(new {jsonrpc="2.0",id=5,method,@params=parameters});
     string Call(string name,object args)=>Request("tools/call",new{name,arguments=args});
     var init=Request("initialize",new{protocolVersion="2025-06-18"});
@@ -89,15 +128,59 @@ try
     Check(replies.Length==9 && !replies[1].Contains("register") && !replies[1].Contains("update"),"public tools");
     Check(replies[2].Contains("release-track") && replies[3].Contains("release-track"),"public get/search");
     Check(replies[4]==replies[5],"no existence oracle");
-    Check(replies.Skip(6).All(x=>x.Contains("error")),"blocked writes and private filters");
+    Check(replies.Skip(6).All(x=>x.Contains("error")||x.Contains("isError")),"blocked writes and private filters");
     foreach(var word in new[]{"private","secret-test","unreleased","gdrive","placeholder",id,hidden,"sha256","track.wav"})
         Check(!string.Join("",replies).Contains(word) && !log.ToString().Contains(word),"safe output and audit");
     Check((await Speak(server,Enumerable.Repeat(Request("ping"),55))).Last().Contains("-32029"),"rate limit");
+    time+=60000;
+    Check((await Speak(server,[Request("ping")])).Single().Contains("result"),"limit recovery");
+    Check((await Speak(server,["{\"jsonrpc\":\"2.0\",\"method\":7,\"id\":1}"])).Single().Contains("-32600"),"invalid method");
+    Check((await Speak(server,["{\"jsonrpc\":\"2.0\",\"method\":\"ping\",\"id\":null}"])).Single().Contains("-32600"),"null id");
+    Check((await Speak(server,[new string('x',32769)])).Single().Contains("error"),"frame limit");
+    var tail=new StringWriter();
+    await server.Serve(new StringReader(Request("ping")),tail,log);
+    Check(tail.ToString().Contains("result"),"last frame");
+    Check((await Speak(new Server(reader,null,json),[Request("tools/list")])).Single().Contains("-32002"),"init first");
     var staff=await Speak(new Server(catalog,storage,json),new[]{init,Request("tools/list"),
         Call("vault_register",new {title="verified",kind="audio",location=new{store="gdrive",key="copy"}}),
         Call("vault_update",new{id,status="hold"}),Call("vault_search",new{status="hold"}),Call("vault_get",new{id})});
     Check(staff.Length==6 && staff.All(s=>!s.Contains("error")) && staff[4].Contains("private-model") && staff[5].Contains("retrieval"),"internal tools");
+    Check(staff[2].Contains("metadataDiffers") && staff[2].Contains("true"),"non-overwriting registration");
     Check(reader.Public(new()).Count==0,"revocation");
+    using var offline=new Storage(new Dictionary<string,string>{{"catalog",Path.Combine(root,"offline")}},_=>null);
+    try {await Site(siteJson,offline);throw new Exception("offline import");} catch(IOException){passed++;}
+    Check(catalog.Search(new("別のタイトル")).Single().Id==id,"offline mapping retained");
+    await Site("""[{"slug":"release-track","title":"別のタイトル","file":null}]""");
+    Check(catalog.Search(new("別のタイトル")).Single().Id==id,"omission cannot clear existing file");
+    await File.WriteAllTextAsync(trackFile,"updated");
+    var partial=await Site("""
+        [{"slug":"release-track","title":"different","file":"test.wav"},
+         {"slug":"bad","title":"bad","file":"../track.wav"},
+         {"slug":"test__--track","title":"Second","file":null}]
+        """);
+    Check(partial.Rows.Select(x=>x.Outcome).SequenceEqual(["failed","failed","ok"]),"per-row rollback");
+    Check(catalog.Search(new("別のタイトル")).Single().Id==id,"collision rollback");
+    var oldHash=catalog.Find(id)!.Sha256;
+    var swapped=await Site(JsonSerializer.Serialize(new[]{new {slug="release-track",title="別のタイトル",file="test.wav",
+        replaceFile=new {previousSha256=oldHash,reason="new arrangement"}}}));
+    var next=catalog.Search(new("別のタイトル")).Single();
+    Check(next.Id!=id && swapped.Rows.Single().Outcome=="ok","site replacement");
+    Check((await Detail(false)).GetProperty("changes")[0].GetProperty("current").GetString()==next.Sha256,"audit both hashes");
+    File.Delete(trackFile);
+    await Site(siteJson);
+    var cleared=JsonSerializer.SerializeToElement(await catalog.Detail(next.Id,storage,false,default));
+    Check(cleared.GetProperty("site").GetArrayLength()==0 && catalog.Find(next.Id)!=null,"confirmed absence clears mapping only");
+    var swappedId=await catalog.Register(asset with {Replace=new(oldHash,"corrected take")},storage,default);
+    Check(swappedId!=id && (await Detail(false)).GetProperty("changes").GetArrayLength()==2,"explicit local replacement");
+    try{await catalog.Register(asset with {Replace=new(oldHash,"stale")},storage,default);throw new Exception("stale");}
+    catch(ArgumentException){passed++;}
+    var special=Directory.CreateDirectory(Path.Combine(root,"test__--track")).FullName;
+    await File.WriteAllTextAsync(Path.Combine(special,"preview.wav"),"sample");
+    await Site("""[{"slug":"test__--track","title":"Second","previewFile":"preview.wav"}]""");
+    catalog.Update(id,"adopted");
+    catalog.Update(id,"published",approval with {Slug="test__--track"});
+    Check(reader.Public(new()).Single().Id=="test__--track","shared slug rules");
+    catalog.Update(id,"hold");
     Directory.CreateDirectory(Path.Combine(root,"site-track"));
     await File.WriteAllTextAsync(Path.Combine(root,"site-track","preview.wav"),"sample");
     using var index=new MemoryStream(Encoding.UTF8.GetBytes("""
@@ -105,7 +188,9 @@ try
         """));
     await catalog.ImportSite(index,storage,"catalog",default);
     Check(catalog.Search(new("別名")).Single().Id==id && reader.Public(new()).Count==0,"site aliases private");
-    Check((await Detail(false)).GetProperty("site")[0].GetProperty("preview").GetBoolean(),"preview kept separate");
+    var siteRow=(await Detail(false)).GetProperty("site")[0];
+    Check(siteRow.GetProperty("preview").GetBoolean(),"preview kept separate");
+    Check(siteRow.GetProperty("genre").ValueKind==JsonValueKind.Null,"DB null");
 
     var archive=Path.Combine(root,"master.zip");
     var hash=catalog.Find(id)!.Sha256;
@@ -115,10 +200,10 @@ try
         zip.CreateEntryFromFile(Path.Combine(root,large.Key),"remastered.wav");
         using var entry=zip.CreateEntry("provenance.json").Open();
         JsonSerializer.Serialize(entry,new {kind="remaster",source_sha256=hash,output_sha256=outputHash,
-            verification=new{status="verified"},measurements=new{after=new{lufs=-14,dbtp=-1.2}},
+            verification=new{status="verified",files=new Dictionary<string,string>{{"remastered.wav",outputHash}}},measurements=new{after=new{lufs=-14,dbtp=-1.2}},
             conditions=new{parameters=new{target_lufs=-14,ceiling_dbtp=-1}}});
     }
-    var pair=await Catalog.InspectMaster(archive,new("local","master.zip","catalog"),"remaster",default);
+    var pair=await Catalog.InspectMaster(archive,new("local","master.zip","catalog"),"remaster",(_,_)=>Task.FromResult((-14d,-1.2d)),default);
     using(var tx=db.BeginTransaction())
     {
         Check(catalog.Link(pair,tx)==hidden,"lineage across duplicated output");
@@ -127,6 +212,54 @@ try
     File.Delete(Path.Combine(root,large.Key));
     var restored=JsonSerializer.SerializeToElement(await catalog.Detail(hidden,storage,false,default));
     Check(restored.GetProperty("lineage").GetArrayLength()==1 && restored.GetProperty("retrieval").GetProperty("Via").GetString()=="zip-entry","zip fallback");
+    async Task RejectMaster(string status="verified", double lufs=-14,double peak=-1.2,
+        string? sourceHash=null,string? output=null, double measured=-14,double measuredPeak=-1.2)
+    {
+        var bad=Directory.CreateTempSubdirectory("negative-").FullName;
+        try
+        {
+            await File.WriteAllBytesAsync(Path.Combine(bad,"remastered.wav"),new byte[65537]);
+            await File.WriteAllTextAsync(Path.Combine(bad,"provenance.json"),JsonSerializer.Serialize(new{
+                kind="remaster",source_sha256=sourceHash??hash,output_sha256=output??outputHash,
+                verification=new{status,files=new Dictionary<string,string>{{"remastered.wav",outputHash}}},
+                measurements=new{after=new{lufs,dbtp=peak}},conditions=new{parameters=new{target_lufs=-14,ceiling_dbtp=-1}}}));
+            await Catalog.InspectMaster(bad,local,"test",(_,_)=>Task.FromResult((measured,measuredPeak)),default);
+            throw new Exception("unverified master accepted");
+        }
+        catch(InvalidDataException){passed++;}
+        finally { Directory.Delete(bad,true); }
+    }
+    await RejectMaster(status:"pending");
+    await RejectMaster(peak:-.5);
+    await RejectMaster(lufs:-13.49);
+    await RejectMaster(sourceHash:"bad");
+    await RejectMaster(output:hash);
+    await RejectMaster(measured:-13.75);
+    await RejectMaster(measuredPeak:-.99);
+    await RejectMaster(measured:double.NaN);
+    using(var empty=ZipFile.Open(Path.Combine(root,"empty.zip"),ZipArchiveMode.Create)){}
+    try{await Catalog.InspectMaster(Path.Combine(root,"empty.zip"),local,"test",(_,_)=>throw new Exception(),default);
+        throw new Exception("missing entry");}
+    catch(InvalidDataException){passed++;}
+    foreach(var mode in new[]{"foreign","temporary","missing","delay","denied"})
+    {
+        using var remote=new Storage(new Dictionary<string,string>(),_=>mode=="missing"?null:"stub",
+            new NegativeStub(mode),TimeSpan.FromMilliseconds(40));
+        try
+        {
+            await remote.Measure(new("onedrive","test"),default);
+            throw new Exception("invalid download");
+        }
+        catch(Exception e) when(e is IOException or OperationCanceledException or UnauthorizedAccessException)
+        { Check((mode=="delay")== (e is OperationCanceledException),mode); }
+    }
+    if(!OperatingSystem.IsWindows())
+    {
+        File.CreateSymbolicLink(Path.Combine(root,"redirect.wav"),path);
+        try {storage.Canonical(local with {Key="redirect.wav"});throw new Exception("symlink");}
+        catch(UnauthorizedAccessException){passed++;}
+    }
+    await CliChecks.Run(root,Check);
     Console.WriteLine($"PASS {passed} Vault checks");
 }
 finally {Directory.Delete(root,true);}
@@ -153,5 +286,17 @@ sealed class DownloadStub:HttpMessageHandler
         if(uri.Host=="graph.microsoft.com")
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Found){ Headers={Location=new UriBuilder("https","storage.1drv.com").Uri} });
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new ByteArrayContent(Encoding.UTF8.GetBytes("sample"))});
+    }
+}
+
+sealed class NegativeStub(string mode):HttpMessageHandler
+{
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+    {
+        if(mode=="missing" || request.RequestUri?.Host!="graph.microsoft.com")throw new Exception("unexpected access");
+        if(mode=="delay")await Task.Delay(Timeout.Infinite,ct);
+        return new HttpResponseMessage(mode switch {
+            "denied"=>HttpStatusCode.Forbidden,"temporary"=>HttpStatusCode.TemporaryRedirect,_=>HttpStatusCode.Found
+        }) {Headers={Location=new UriBuilder("https",mode=="foreign"?"example.invalid":"download.1drv.com").Uri}};
     }
 }

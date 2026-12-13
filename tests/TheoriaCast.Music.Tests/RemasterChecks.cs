@@ -83,6 +83,7 @@ internal static class RemasterChecks
                 Convert.ToHexStringLower(SHA256.HashData(audio))==(string?)done.recipe!["output_sha256"],
                 "Audition and recipe package");
         }
+        await VaultShelfChecks.Check(root,wav,first,processor);
         var bad=Directory.CreateDirectory(Path.Combine(root,"failed")).FullName;
         try{await processor.Remaster(wav,bad,standard,"wrong",null,null,default);throw new Exception("Accepted changed source");}
         catch(InvalidDataException){}

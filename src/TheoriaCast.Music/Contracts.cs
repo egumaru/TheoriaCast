@@ -107,4 +107,7 @@ public record Claim(string id, string lease, JobSpec spec);
 public record Job(string id, JobSpec spec, string state, string? node, int progress, string detail,
     string created_at, int? position, string? track, JsonNode? result);
 public record Track(string id, string title, string audio, [property:System.Text.Json.Serialization.JsonIgnore] string file_path, JsonNode provenance,
-    string status, bool favorite);
+    string status, bool favorite)
+{
+    public string? vault_state {get;init;}
+}

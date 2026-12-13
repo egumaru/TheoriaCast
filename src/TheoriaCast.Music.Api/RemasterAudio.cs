@@ -40,7 +40,7 @@ public sealed partial class CreatorAudio
             await using(var original=File.OpenRead(source))
             await using(var copy=File.Create(snapshot))await original.CopyToAsync(copy,ct);
             string hash=await AudioHash(snapshot,ct);
-            if(expected!=null && hash!=expected)throw new InvalidDataException("元音源のハッシュが一致しません。");
+            if(expected!=null && !string.Equals(hash,expected,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("元音源のハッシュが一致しません。");
             var format=RemasterPcm.Read(snapshot);
             if(p.eq!.Any(band=>band.hz>=format.rate*.5))throw new InvalidDataException("EQ の中心周波数をナイキスト周波数未満に設定してください。");
             string[] Raw(string name,int rate)=>["-f","f32le","-ar",Number(rate),"-ac",Number(format.channels),"-i",Temp(name)];
@@ -99,19 +99,34 @@ public sealed partial class CreatorAudio
         return recipe;
     }
 
+    internal async Task<(double Lufs,double Peak)> Recheck(string path,CancellationToken ct)
+    {
+        var measured=await Measure(["-i",path],ct);
+        return (measured.lufs,measured.dbtp);
+    }
+
     internal static async Task RemasterCommand(string[] args,CancellationToken ct)
     {
-        if(args.Length is <2 or >4)throw new ArgumentException("remaster <source.wav> <new directory> [gentle|standard|strong|settings.json] [ffmpeg]");
+        var option=args.LastOrDefault();
+        Vault.Replacement? replace=null;
+        if(option?.StartsWith("--replace=",StringComparison.Ordinal)==true)
+        {
+            replace=new(Vault.Catalog.Digest(option["--replace=".Length..]),"CLIで原盤の版を明示的に差し替え");
+            args=args[..^1];
+        }
+        if(args.Length is <2 or >4)throw new ArgumentException("remaster <source.wav> <new directory> [gentle|standard|strong|settings.json] [ffmpeg] [--replace=previous-sha256]");
         var dest=Path.GetFullPath(args[1]);
         if(Directory.Exists(dest)||File.Exists(dest))throw new IOException("A new output directory is required.");
         string preset=args.ElementAtOrDefault(2)??"standard";
         var settings=preset.EndsWith(".json",StringComparison.OrdinalIgnoreCase)
             ?JsonSerializer.Deserialize<RemasterSettings>(await File.ReadAllTextAsync(preset,ct))??throw new ArgumentException("Empty settings.")
             :new RemasterSettings(preset);
+        var job=await Vault.Catalog.BeginDirectory(args[0],dest,replace,ct);
+        var processor=new CreatorAudio(args.ElementAtOrDefault(3)??"ffmpeg");
         var stage=Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(dest)!, ".remaster-"+Guid.NewGuid().ToString("N"))).FullName;
         try {
-            var recipe=await new CreatorAudio(args.ElementAtOrDefault(3)??"ffmpeg").Remaster(args[0],stage,settings,null,null,null,ct);
-            await Vault.Catalog.CommitDirectory(args[0],stage,dest,ct);
+            var recipe=await processor.Remaster(args[0],stage,settings,job.Source.Fingerprint.Sha256,null,null,ct);
+            await Vault.Catalog.CommitDirectory(job,stage,processor.Recheck,ct);
             Console.WriteLine(recipe["measurements"]!.ToJsonString());
         }finally{if(Directory.Exists(stage))Directory.Delete(stage,true);}
     }

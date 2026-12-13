@@ -26,7 +26,13 @@ public sealed partial class MusicStore
         else if(request.kind=="loop")CreatorAudio.CheckLoop(request.loop,DurationOf(track));
         else throw new ArgumentException("Unknown export kind.");
         string? sha=(string?)track.provenance["sha256"];
+        if(request.kind=="remaster" && string.IsNullOrEmpty(sha))
+        {
+            using var stream=File.OpenRead(track.file_path);
+            sha=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stream));
+        }
         if(sha==null || !IsHash(sha))throw new InvalidDataException("Missing source hash.");
+        sha=Vault.Catalog.Digest(sha);
         var id=Id();var date=DateTimeOffset.UtcNow;
         using var db=Open();
         Run(db,"INSERT INTO creator_exports(id,track,sha,request,state,created) VALUES($p0,$p1,$p2,$p3,'queued',$p4)",
@@ -72,6 +78,31 @@ public sealed partial class MusicStore
         RecoverMixProjects(db);
     }
 
+    internal static void CommitExport(string archive,string final,Action commit)
+    {
+        string? backup=null;
+        if(File.Exists(final))
+        {
+            backup=final+"."+Id()+".previous";
+            File.Replace(archive,final,backup);
+        }
+        else File.Move(archive,final);
+        try { commit(); }
+        catch
+        {
+            if(backup!=null)File.Replace(backup,final,null);
+            else File.Move(final,archive);
+            throw;
+        }
+        // Cleanup must never turn a committed job into a failed job.
+        if(backup!=null)
+        {
+            try { File.Delete(backup); }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
+            { Console.Error.WriteLine("Previous export retained for cleanup."); }
+        }
+    }
+
     internal async Task<bool> RunExport(CancellationToken ct)
     {
         var processor=creator??throw new InvalidOperationException("Export processor not configured.");
@@ -92,24 +123,23 @@ public sealed partial class MusicStore
                 return true;
             }
             var track=GetTrack(job.request.track);
+            var original=job.request.kind=="remaster"?await StartRemaster(track,job,ct):null;
             var recipe=await processor.Render(job,track,temporary,ct);
             var final=Path.Combine(ExportDirectory,job.id+".zip");
             ct.ThrowIfCancellationRequested();
             var archive=Path.Combine(temporary,"download.zip");
             var pair=job.request.kind=="remaster"
                 ? await Vault.Catalog.InspectMaster(archive,new("local","exports/"+job.id+".zip","music"),
-                    track.title+" (remaster)",ct) : null;
+                    track.title+" (remaster)",processor.Recheck,ct) : null;
             using var db=Open();
             using var tx=db.BeginTransaction();
-            if(pair!=null) new Vault.Catalog(db).Link(pair,tx);
+            if(pair!=null) new Vault.Catalog(db).Link(pair,tx,original);
             Run(db,"UPDATE creator_exports SET state='done',recipe=$p0 WHERE id=$p1",recipe.ToJsonString(),job.id);
             ct.ThrowIfCancellationRequested();
-            File.Move(archive,final,overwrite:true);
-            try { tx.Commit(); }
-            catch { File.Move(final,archive); throw; }
+            CommitExport(archive,final,tx.Commit);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or ArgumentException or KeyNotFoundException or System.ComponentModel.Win32Exception or JsonException or Microsoft.Data.Sqlite.SqliteException)
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException or InvalidDataException or InvalidOperationException or ArgumentException or KeyNotFoundException or System.ComponentModel.Win32Exception or JsonException or Microsoft.Data.Sqlite.SqliteException)
         {
             using var db=Open();
             Run(db,"UPDATE creator_exports SET state='failed',error=$p0 WHERE id=$p1",

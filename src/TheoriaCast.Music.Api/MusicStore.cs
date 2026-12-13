@@ -228,7 +228,8 @@ public sealed partial class MusicStore : IMusicLibrary
         try { tx.Commit(); } catch { Directory.Move(dest,stage); throw; }
     }
     private Track ToTrack(SqliteDataReader r) => new(r.GetString(0),r.GetString(1),"/tracks/"+r.GetString(0)+"/audio",
-        Path.Combine(Root,r.GetString(2),"master.wav"),JsonNode.Parse(r.GetString(3))!,r.GetString(4),r.GetBoolean(5));
+        Path.Combine(Root,r.GetString(2),"master.wav"),JsonNode.Parse(r.GetString(3))!,r.GetString(4),r.GetBoolean(5))
+        {vault_state=r.FieldCount>7?r.GetString(7):null};
     public List<Track> Tracks() { using var db=Open();return Read(db,"SELECT * FROM vault_shelf ORDER BY ordinal DESC",ToTrack); }
     public Track GetTrack(string id) { using var db=Open();return Read(db,"SELECT * FROM vault_shelf WHERE id=$p0",ToTrack,id).SingleOrDefault() ?? throw new KeyNotFoundException(); }
     public CompositionDocument Generation(string id)

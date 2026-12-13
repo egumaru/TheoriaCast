@@ -34,15 +34,21 @@ public sealed partial class Catalog
             r=>new { location=new Location(r.GetString(0),r.GetString(1),r.GetString(2),r.GetString(3)), primary=r.GetBoolean(4) },id);
         var lineage=Rows("SELECT source,recipe FROM vault_lineage WHERE output=$p0",r=>new {source=r.GetString(0),recipe=r.GetString(1)},id);
         var site=Rows("SELECT slug,title,genre,category,preview FROM vault_site WHERE full_asset=$p0 OR preview=$p0",
-            r=>new {slug=r.GetString(0),title=r.GetString(1),genre=r[2],category=r[3],preview=id==r[4] as string},id);
+            r=>new {slug=r.GetString(0),title=r.GetString(1),genre=r.IsDBNull(2)?null:r.GetString(2),category=r.IsDBNull(3)?null:r.GetString(3),preview=id==r[4] as string},id);
+        var changes=Rows("""
+            SELECT old_sha,new_sha,reason,created,store,locator,mount,member FROM vault_changes
+            WHERE old_sha=$p0 OR new_sha=$p0 ORDER BY event
+            """,r=>new {previous=r.GetString(0),current=r.GetString(1),reason=r.GetString(2),utc=r.GetString(3),
+                location=new Location(r.GetString(4),r.GetString(5),r.GetString(6),r.GetString(7))},a.Sha256);
         var retrieval=await storage.Resolve(locations.Select(x=>x.location),a,content,ct);
-        return new {asset=a,locations,lineage,site,license=Terms(a.License),retrieval};
+        return new {asset=a,locations,lineage,site,changes,license=Terms(a.License),retrieval};
     }
 
     // Public ID = approved site slug. No generic serialization of records, file names or model output.
+    static bool Slug(string s)=>Regex.IsMatch(s,@"\A[a-z0-9_-]{1,96}\z");
     static bool Safe(Approval a,string kind) =>
         kind is "audio" or "video" or "image" && a.Method is "withheld" or "remaster" or "original" or "edit"
-        && Regex.IsMatch(a.Slug,@"\A[a-z0-9]+(-[a-z0-9]+)*\z") && a.Slug.Length<=96
+        && Slug(a.Slug)
         && Regex.IsMatch(a.PublicTitle,@"\A[\p{L}\p{M}\p{N} 　、。！？「」『』（）・ー〜!?,()'-]{1,100}\z")
         && !string.IsNullOrWhiteSpace(a.PublicTitle);
     public List<PublicAsset> Public(Filter filter,string? id=null)
