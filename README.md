@@ -8,6 +8,8 @@ Relayは命令を中継するが、実行の最終権限は常にEdgeに残る�
 
 TheoriaCast is an integrated broadcasting environment under development. Music is its independently distributed composition tool. Install the API alongside your own generation engine on a local or cloud GPU, then import the server's connection file into Sound Atelier.
 
+製品名、配布版、ソースの確認方法は[製品別の版表記](docs/versioning.md)を参照してください。0.2.5 は音のアトリエの正式版です。
+
 TheoriaCast 本体は開発中です。音のアトリエは0.2.5正式版を配布しています。手元またはクラウドの GPU 機にエンジンと API を用意し、Atelier に接続ファイルを読み込みます。
 
 - [日本語インストールガイドと操作マニュアル](src/TheoriaCast.Music/README.md)

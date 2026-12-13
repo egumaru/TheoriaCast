@@ -56,6 +56,7 @@ internal static class AtelierGateway
         app.UseDefaultFiles();
         app.UseStaticFiles();
         app.UseRouting();
+        app.MapGet("/atelier/version",()=>MusicRelease.Of(typeof(AtelierGateway).Assembly));
         app.MapGet("/atelier/servers",()=>Overview());
         app.MapPost("/atelier/servers",async (HttpContext ctx)=>{
             if (!ctx.Request.HasJsonContentType()) return Results.StatusCode(415);

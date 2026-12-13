@@ -4,10 +4,36 @@
   const picker=document.querySelector("#importServer");
   const labels={checking:window.musicText("確認中"),online:window.musicText("接続中"),unavailable:window.musicText("応答待ち"),unauthorized:window.musicText("接続ファイルの更新が必要"),mismatch:window.musicText("別のサーバーが応答")};
   let started=false, refreshing=false, lastView="";
+  async function showRelease(target,path,serverId) {
+    const en=document.documentElement.lang==="en";
+    const unknown=en?"Unknown":"未取得";
+    const product=serverId?"TheoriaCast.Music.Api":"TheoriaCast.Music.Atelier";
+    let version,revision;
+    try {
+      const headers=serverId?{"X-Theoria-Server":serverId}:{};
+      const res=await fetch(path,{cache:"no-store",headers});
+      if(!res.ok)throw Error();
+      const release=await res.json();
+      if(release.product!==product)throw Error();
+      if(typeof release.version==="string")version=release.version;
+      if(/^[a-f0-9]{40}([a-f0-9]{24})?$/i.test(release.revision))revision=release.revision;
+    } catch { /* Older or offline servers may have no version endpoint. */ }
+    if(serverId && window.atelierServerId!==serverId)return;
+    const row=document.getElementById(target);
+    const name=document.createElement("strong"), tag=document.createElement("span"), ref=document.createElement("span");
+    name.textContent=product;
+    tag.textContent=(en?"Version ":"配布版 ")+(version||unknown);
+    ref.textContent=(en?"Revision ":"リビジョン ")+(revision?.slice(0,9)||unknown);
+    if(revision)ref.title=revision;
+    row.replaceChildren(name,tag,ref);
+    row.hidden=false;
+  }
+  void showRelease("atelierRelease","/atelier/version");
   async function start(id) {
     if (started) return;
     started=true;
     window.atelierServerId=id;
+    void showRelease("apiRelease","/version",id);
     for (const src of ["/studio.js","/remaster.js","/vocal-lane.js","/waveform.js","/consultation.js","/composition.js","/vocal-diagnosis.js","/mix-projects.js"]) {
       await new Promise((resolve,reject)=>{
         const script=document.createElement("script");

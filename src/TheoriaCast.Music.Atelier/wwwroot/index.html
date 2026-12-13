@@ -1,6 +1,10 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TheoriaCast.Music.Atelier｜音のアトリエ</title><link rel="stylesheet" href="/studio.css"><link rel="stylesheet" href="/waveform.css"><script src="/i18n.js" defer></script><script src="/atelier.js" defer></script></head>
 <body class="connecting"><header><span class="mark" aria-hidden="true">♫</span><div><small>TheoriaCast.Music.Atelier</small><h1>音のアトリエ</h1></div><a id="userGuide" href="/guide/">使い方</a><select id="language" aria-label="Language / 言語"><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select></header>
+<aside class="release-strip" aria-label="TheoriaCast Music">
+  <div id="atelierRelease" hidden></div>
+  <div id="apiRelease" hidden></div>
+</aside>
 <section id="connections" aria-label="接続先"><div id="serverRows"></div><label>接続ファイルを読み込む<input id="importServer" type="file" accept=".json,application/json"></label><p id="connectionNote" role="status">作曲サーバーから受け取った connection.json を選んでください。</p></section>
 <nav aria-label="画面"><button data-page="compose" aria-current="page">曲を作る</button><button data-page="history">予約と履歴</button><button data-page="library">曲の棚</button><button data-page="edit">曲を直す</button><button data-page="mixer">マルチトラックミックス</button></nav><main>
 <div role="status" id="notice"></div>
