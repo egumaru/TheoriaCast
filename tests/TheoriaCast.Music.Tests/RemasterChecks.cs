@@ -68,6 +68,15 @@ internal static class RemasterChecks
             Require(job.state=="queued" && await store.RunExport(default),"Queue or worker failed");
             var done=mcp.ExportJob(job.id);
             Require(done.state=="done",done.error??"Unverified queue output");
+            using var catalog=TheoriaCast.Vault.Catalog.Open(Path.Combine(store.Root,"music.sqlite"),true);
+            using var check=catalog.CreateCommand();
+            check.CommandText="""
+                SELECT count(*) FROM vault_takes t JOIN vault_lineage l ON t.asset=l.source
+                JOIN vault_assets a ON a.id=l.output JOIN vault_assets r ON r.id=l.recipe
+                WHERE a.kind='audio' AND r.kind='recipe' AND a.visibility='private' AND r.visibility='private'
+                """;
+            Require((long)check.ExecuteScalar()! == 1,"Vault take, remaster and recipe link");
+            Require(store.Tracks().Any(t=>t.id==take) && store.GetTrack(take).id==take,"Vault shelf compatibility");
             using var audio=await store.RemasterAudio(job.id,default);
             using var zip=new System.IO.Compression.ZipArchive(store.ExportFile(job.id));
             Require(zip.GetEntry("remastered.wav")!=null && zip.GetEntry("provenance.json")!=null &&

@@ -2,6 +2,7 @@
   <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="TheoriaCast.Music.Tests" />
+    <ProjectReference Include="../TheoriaCast.Vault/TheoriaCast.Vault.csproj" />
     <ProjectReference Include="../TheoriaCast.Music/TheoriaCast.Music.csproj" />
     <ProjectReference Include="../TheoriaCast.Music.Mcp/TheoriaCast.Music.Mcp.csproj" />
     <PackageReference Include="AIKernel.Hosting" Version="[0.3.1.1]" />

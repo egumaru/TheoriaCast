@@ -1,4 +1,7 @@
 <Solution>
+  <Project Path="src/TheoriaCast.Vault/TheoriaCast.Vault.csproj" />
+  <Project Path="src/TheoriaCast.Vault.Mcp/TheoriaCast.Vault.Mcp.csproj" />
+  <Project Path="tests/TheoriaCast.Vault.Tests/TheoriaCast.Vault.Tests.csproj" />
   <Project Path="src/TheoriaCast.Music/TheoriaCast.Music.csproj" />
   <Project Path="src/TheoriaCast.Music.Api/TheoriaCast.Music.Api.csproj" />
   <Project Path="src/TheoriaCast.Music.Atelier/TheoriaCast.Music.Atelier.csproj" />

@@ -1,0 +1,77 @@
+# TheoriaCast.Vault（セオリアキャスト・ヴォルト）
+
+音のアトリエの素材を、今ある場所に置いたまま検索するカタログです。SQLite が SHA-256 単位で同じ内容をまとめ、制作時の来歴と公開用の表示を分けます。公開用サーバーはファイル配信を行いません。
+
+## 接続
+
+.NET 10 SDK でリポジトリのルートからビルドします。
+
+```sh
+dotnet build src/TheoriaCast.Vault.Mcp -c Release
+dotnet run --project tests/TheoriaCast.Vault.Tests -c Release
+```
+
+MCP クライアントの標準入出力型サーバーに以下を設定します。プレースホルダーはホスト側で展開してください。HTTP ポートは開きません。
+
+```json
+{
+  "mcpServers": {
+    "TheoriaCast.Vault": {
+      "command": "dotnet",
+      "args": ["<built-assembly>", "public"]
+    }
+  }
+}
+```
+
+- `<built-assembly>` にビルドした TheoriaCast.Vault.Mcp.dll を指定します。起動引数は必須です。内部クライアントには別プロセスで `internal` を指定します。
+- `THEORIACAST_VAULT_DB` に SQLite ファイルを設定します。内部用で初期化してから公開用を開きます。音のアトリエと統合する場合は更新版が管理する music.sqlite を指定し、初回の前にバックアップします。既存テイクは初回起動時に実体を照合します。オフラインの原盤は旧形式で引き続き読めます。
+- 内部用の `THEORIACAST_VAULT_ROOTS` はマウント名から許可済み素材フォルダへの JSON オブジェクトです。例は `{"music":"<library-root>","clips":"<media-root>"}` です。素材専用の範囲に絞り、設定・鍵・ユーザーホームを含めないでください。マウントを変更しても素材 ID は変わりません。
+- Google Drive と OneDrive の読み取りに限り、権限を対象素材に絞った短期アクセストークンをホストのシークレット管理から内部プロセスの `THEORIACAST_VAULT_GDRIVE_TOKEN` または `THEORIACAST_VAULT_ONEDRIVE_TOKEN` へ注入します。値を引数、リポジトリ、クライアント設定、ログに残しません。トークンの取得・更新はホストの責任です。共有リンクを入力せず、Google Drive の file ID またはサインインした利用者の OneDrive の item ID を指定します。OneDrive のダウンロード転送先には認証ヘッダーを送りません。
+- 公開用には読み取り専用の実行ユーザーと DB のみを渡します。DB 自体は非公開で配布しません。マウント、クラウド権限、内部ツールには接続させません。WAL 使用時は読取可能な一貫したスナップショットを使うか、必要な共有メモリも読み取り可能にします。
+
+## 最小例
+
+MCP の初期化と tools/list 後、内部用の tools/call に以下の順で渡します。返却した ID を後続に使用します。
+
+```json
+{"name":"vault_register","arguments":{"title":"朝のテーマ","kind":"audio","location":{"store":"local","mount":"clips","key":"theme.wav"},"provenance":{"method":"recording"}}}
+{"name":"vault_search","arguments":{"query":"テーマ","kind":"audio","store":"local","limit":10}}
+{"name":"vault_get","arguments":{"id":"<asset-id>"}}
+{"name":"vault_update","arguments":{"id":"<asset-id>","status":"adopted"}}
+```
+
+|ツール|入力と返却|実行範囲|
+|---|---|---|
+|vault_register|title, kind, location が必須。任意で provenance, license, primary。実体を読み SHA-256 から ID を返す。別の所在を同じ内容で登録すると複製になる|内部|
+|vault_search|query は表題部分一致、kind と組み合わせ可。limit は 1〜100、offset は 0 以上。内部でのみ status, store, license, model も AND 検索可。配列を返す|両方|
+|vault_get|id が必須。内部では所在、検証した取得方法、来歴、ライセンスを返す。content=true は 65,536 バイト以下に限り Base64 を追加。取得不能時は retrieval が null|両方|
+|vault_update|id, status が必須。license, provenance は任意で置換。公開指定を解除する。審査状態を published にしただけでは掲載されない|内部|
+
+- kind は audio, video, image, document, recipe, archive。status は unreviewed, reviewed, adopted, hold, rejected, published。license は unverified または egumarumusic。許諾は[公式規約](https://music.egumaru.info/license/)で確認します。
+- location は local の相対キー（区切りは /）と mount、または gdrive / onedrive と key です。ローカル ZIP は member で読みます。初回の所在を正本とし、同一内容を primary=true で再登録すると切り替わります。既存キーの別内容への付け替えは拒否します。取得は正本から順にストリームで検証し、ハッシュ不一致・時間切れ・到達不能なら次の所在に進みます。1候補45秒、1要求全体5分までです。
+- 公開用は公開済みかつ公開可の素材だけを対象に、承認されたタイトル・種類・公式ページのスラッグとリンク・ライセンス参照と要約・任意の工程名を返します。公開用の id はスラッグです。未公開と未登録は同じ null です。公開用で content は指定できません。
+- 1プロセスにつき直近60秒に60メッセージまで。超過は -32029。標準エラーに UTC、モード、操作区分、結果を記録します。引数・結果本文を記録しません。複数プロセスを提供する場合はホストでも利用者別に制限します。
+
+## データ構造とオフライン操作
+
+|テーブル・ビュー|役割|
+|---|---|
+|vault_assets|不変の ID、SHA-256 一意、バイト数、種類、内部名、来歴（モデル・手順・採用経緯）、利用条件、状態、公開区分と承認済み表示項目|
+|vault_locations|保管種別、キー、マウント、ZIP内の項目、正本フラグ。素材ごとの正本は一つ|
+|vault_lineage|出力、原盤、処理レシピの素材ID三つ組|
+|vault_site|サイトの作品名、スラッグ、分類、フル版と試聴版の別々の対応。対応しないファイルは空欄|
+|vault_takes / vault_shelf|音のアトリエの旧IDと素材の対応、テイク別の履歴・審査・再生情報を保持する互換ビュー|
+|vault_public|承認済み列だけを選ぶ公開ビュー。個別の審査記録、保存先、ハッシュ、認証付きリンクを含まない|
+
+次のモードは管理者用の単発コマンドで、MCP には公開しません。
+
+- `import` は信頼済み検査機で作った JSON Lines を標準入力からまとめて登録します。各行は `{"asset":<登録引数>,"fingerprint":{"sha256":"<lowercase-hex>","bytes":<size>}}`。事前に実測した SHA-256 または保管側の SHA-256 が必要です。信頼できない入力には通常の vault_register を使います。登録後の取得時にも再照合します。
+- `site` は UTF-8 の tracks.json 配列を標準入力から読みます。`THEORIACAST_VAULT_SITE_MOUNT` に音源ディレクトリを指すマウント名を指定し、slug 配下の file と previewFile を別々に照合します。公開可否を自動変更しません。
+- `approve` は公開とライセンスを確認した管理者専用です。内部 ID と公開用表記を明示した一行の JSON を渡します。形式は `{"id":"<asset-id>","publication":{"publicTitle":"<公開名>","slug":"<承認済みスラッグ>"}}`。公開ページの存在と表記を必ず人が確認します。工程名は既定で非表示。個別に許可した method に限り original, edit, remaster を定型文に変換します。外部サイトを更新する機能はありません。
+
+## 音のアトリエと制作手順
+
+従来の list_tracks / get_track はテイク単位で利用できます。リマスタの ZIP は WAV とレシピを別々の素材として登録します。単体コマンドでは `dotnet <music-api-assembly> remaster <input.wav> <new-directory> standard <ffmpeg>` を使用します。既定のDBは出力先の親に置く vault.sqlite です。複数の場所で共用する場合は DB と `THEORIACAST_VAULT_SOURCE`、`THEORIACAST_VAULT_OUTPUT` に基準ディレクトリを指定し、`THEORIACAST_VAULT_MOUNT`（既定 exports）とその末尾に -source を付けた名前を、それぞれ出力・入力の基準ディレクトリに対応させます。
+
+配布パッケージの skills 下で必要なフォルダを対応クライアントの Skill ディレクトリにコピーし、名称で呼び出します。たとえば「theoriacast-vocal-check で歌詞と採用テイクを行ごとに照合し、修正候補だけ報告」と依頼します。残りは theoriacast-remaster、theoriacast-vertical-mv、theoriacast-production-brief です。各 SKILL.md 単体でも手順を確認できます。

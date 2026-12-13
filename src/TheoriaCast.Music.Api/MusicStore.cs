@@ -52,6 +52,7 @@ public sealed partial class MusicStore : IMusicLibrary
                 foreach (var op in new[]{"INSERT","UPDATE","DELETE"})
                     Run(db,$"CREATE TRIGGER IF NOT EXISTS rev_{table}_{op} AFTER {op} ON {table} BEGIN UPDATE revisions SET version=version+1 WHERE name='{table}'; END");
             }
+            PrepareShelf(db,migration);
             migration.Commit();
         }
         FlushReviews();
@@ -220,6 +221,7 @@ public sealed partial class MusicStore : IMusicLibrary
         string dest=Path.Combine(Root,relative); Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
         string title=s.theme.Length>0?s.theme:"編集した曲";
         Run(db,"INSERT INTO tracks(id,title,folder,origin) VALUES($p0,$p1,$p2,$p3)",id,title,relative,origin.ToJsonString());
+        IndexTake(db,tx,id,stage);
         Run(db,"UPDATE jobs SET state='done',progress=100,detail='',lease=NULL WHERE id=$p0",id);
         if (!string.IsNullOrWhiteSpace(s.work)) Run(db,"INSERT OR REPLACE INTO works VALUES($p0,$p1)",s.work,id);
         Directory.Move(stage,dest);
@@ -227,8 +229,8 @@ public sealed partial class MusicStore : IMusicLibrary
     }
     private Track ToTrack(SqliteDataReader r) => new(r.GetString(0),r.GetString(1),"/tracks/"+r.GetString(0)+"/audio",
         Path.Combine(Root,r.GetString(2),"master.wav"),JsonNode.Parse(r.GetString(3))!,r.GetString(4),r.GetBoolean(5));
-    public List<Track> Tracks() { using var db=Open();return Read(db,"SELECT * FROM tracks ORDER BY rowid DESC",ToTrack); }
-    public Track GetTrack(string id) { using var db=Open();return Read(db,"SELECT * FROM tracks WHERE id=$p0",ToTrack,id).SingleOrDefault() ?? throw new KeyNotFoundException(); }
+    public List<Track> Tracks() { using var db=Open();return Read(db,"SELECT * FROM vault_shelf ORDER BY ordinal DESC",ToTrack); }
+    public Track GetTrack(string id) { using var db=Open();return Read(db,"SELECT * FROM vault_shelf WHERE id=$p0",ToTrack,id).SingleOrDefault() ?? throw new KeyNotFoundException(); }
     public CompositionDocument Generation(string id)
     {
         var path=Path.Combine(Path.GetDirectoryName(GetTrack(id).file_path)!,"generation.json");
@@ -256,6 +258,7 @@ public sealed partial class MusicStore : IMusicLibrary
             review["favorite"]=favorite;
             track.provenance["review"]=review;
             Run(db,"UPDATE tracks SET status=$p0,favorite=$p1,origin=$p2 WHERE id=$p3",status,favorite,track.provenance.ToJsonString(),id);
+            SyncReview(db,id);
             Run(db,"INSERT OR IGNORE INTO pending_exports VALUES($p0)",id);
             if(project!=null) TrimMixAudio(db,project);
             tx.Commit();

@@ -95,12 +95,21 @@ public sealed partial class MusicStore
             var recipe=await processor.Render(job,track,temporary,ct);
             var final=Path.Combine(ExportDirectory,job.id+".zip");
             ct.ThrowIfCancellationRequested();
-            File.Move(Path.Combine(temporary,"download.zip"),final,overwrite:true);
+            var archive=Path.Combine(temporary,"download.zip");
+            var pair=job.request.kind=="remaster"
+                ? await Vault.Catalog.InspectMaster(archive,new("local","exports/"+job.id+".zip","music"),
+                    track.title+" (remaster)",ct) : null;
             using var db=Open();
+            using var tx=db.BeginTransaction();
+            if(pair!=null) new Vault.Catalog(db).Link(pair,tx);
             Run(db,"UPDATE creator_exports SET state='done',recipe=$p0 WHERE id=$p1",recipe.ToJsonString(),job.id);
+            ct.ThrowIfCancellationRequested();
+            File.Move(archive,final,overwrite:true);
+            try { tx.Commit(); }
+            catch { File.Move(final,archive); throw; }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or ArgumentException or KeyNotFoundException or System.ComponentModel.Win32Exception or JsonException)
+        catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or ArgumentException or KeyNotFoundException or System.ComponentModel.Win32Exception or JsonException or Microsoft.Data.Sqlite.SqliteException)
         {
             using var db=Open();
             Run(db,"UPDATE creator_exports SET state='failed',error=$p0 WHERE id=$p1",

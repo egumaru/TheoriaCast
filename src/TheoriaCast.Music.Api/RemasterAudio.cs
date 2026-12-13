@@ -111,7 +111,7 @@ public sealed partial class CreatorAudio
         var stage=Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(dest)!, ".remaster-"+Guid.NewGuid().ToString("N"))).FullName;
         try {
             var recipe=await new CreatorAudio(args.ElementAtOrDefault(3)??"ffmpeg").Remaster(args[0],stage,settings,null,null,null,ct);
-            Directory.Move(stage,dest);
+            await Vault.Catalog.CommitDirectory(args[0],stage,dest,ct);
             Console.WriteLine(recipe["measurements"]!.ToJsonString());
         }finally{if(Directory.Exists(stage))Directory.Delete(stage,true);}
     }
