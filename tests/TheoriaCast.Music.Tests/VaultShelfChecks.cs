@@ -157,6 +157,10 @@ internal static class VaultShelfChecks
         File.Copy(wav,rebuilt,true);
         await store.VerifyTake("rebuild",null,default);
         Assert(store.GetTrack("rebuild").vault_state=="mismatch" && Bound()==reviewed.Id,"passive origin mismatch");
+        Scalar("UPDATE tracks SET origin=json_remove(origin,'$.sha256') WHERE id='rebuild'");
+        await store.VerifyTake("rebuild",null,default);
+        Assert(store.GetTrack("rebuild") is {vault_reason:"origin_hash_missing",vault_action:"check_origin"}
+            && Bound()==reviewed.Id,"missing provenance never offers an impossible approval");
         Scalar("UPDATE tracks SET origin=json_set(origin,'$.sha256',$p0) WHERE id='rebuild'",sha);
         await store.VerifyTake("rebuild",null,default);
         var conflict=store.GetTrack("rebuild");
@@ -181,6 +185,24 @@ internal static class VaultShelfChecks
         await bounded.VerifyTake("rebuild",null,default);
         Assert(store.GetTrack("rebuild") is {vault_state:"pending",vault_reason:"verification_timeout"}
             && Bound()!=null,"timeout retained binding");
+        await bounded.VerifyTake("rebuild",new(),default);
+        Assert(store.GetTrack("rebuild").vault_state=="ready","independent manual deadline");
+        await store.ShelfReads.WaitAsync();
+        try
+        {
+            await store.VerifyTake("rebuild",null,default);
+            Assert(store.GetTrack("rebuild").vault_state=="ready","one blocked read permits progress");
+            await store.ShelfReads.WaitAsync();
+            try
+            {
+                await store.VerifyTake("rebuild",null,default);
+                Assert(store.GetTrack("rebuild").vault_reason=="verification_busy","bounded stalled reads");
+                await store.VerifyTake("rebuild",new(),default);
+                Assert(store.GetTrack("rebuild").vault_state=="ready","manual read while scan is blocked");
+            }
+            finally {store.ShelfReads.Release();}
+        }
+        finally {store.ShelfReads.Release();}
         await store.VerifyShelf(default);
         Assert(store.GetTrack("rebuild").vault_state=="ready" && store.Tracks().All(t=>t.vault_state=="ready"
             || !string.IsNullOrWhiteSpace(t.vault_reason)),"retry and pending reasons");

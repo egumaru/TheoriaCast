@@ -268,7 +268,7 @@ public sealed partial class MusicStore : IMusicLibrary
         FlushReviews();
         return GetTrack(id);
     }
-    private void FlushReviews()
+    internal void FlushReviews()
     {
         using var storage=new Vault.Storage(new Dictionary<string,string>{{"music",Root}},_=>null);
         using var db=Open(); using var tx=db.BeginTransaction();

@@ -10,6 +10,8 @@ internal sealed class ShelfVerifier(MusicStore store,ILogger<ShelfVerifier> log)
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        try {store.FlushReviews();}
+        catch(Exception e) {log.LogWarning("Review sidecars remain pending ({Type})",e.GetType().Name);}
         try {await store.VerifyShelf(stoppingToken);}
         catch(OperationCanceledException) when(stoppingToken.IsCancellationRequested) {}
         catch(Exception e) {log.LogWarning("Shelf verification interrupted ({Type})",e.GetType().Name);}
@@ -94,15 +96,24 @@ public sealed partial class MusicStore
     }
 
     internal TimeSpan VerificationTimeout {get;init;}=TimeSpan.FromSeconds(10);
-    readonly SemaphoreSlim verifier=new(1,1);
+    internal TimeSpan ManualVerificationTimeout {get;init;}=TimeSpan.FromSeconds(45);
+    // The scan itself is serial. Reserve a spare lane for a timed-out OS read, and
+    // keep explicit client requests independent of the passive scan.
+    internal readonly SemaphoreSlim ShelfReads=new(2,2);
+    readonly SemaphoreSlim manualReads=new(2,2);
     sealed record Snapshot(string Folder,string Origin,string? Path,long? Bytes,long? Stamp,string? Hash,long? Revision);
     sealed record Sample(Location Location,string Path,long Stamp,Fingerprint Content);
 
     // The timed operation has no DB connection or mutation capability. A stuck OS read cannot
-    // later publish a result. Only one such read can be in flight per store.
+    // later publish a result. Bound outstanding reads even if the OS ignores cancellation.
     async Task<Sample> Probe(Snapshot row,bool passive,CancellationToken ct)
     {
-        await verifier.WaitAsync(ct);
+        var gate=passive?ShelfReads:manualReads;
+        if(passive)
+        {
+            if(!gate.Wait(0,ct))throw new TimeoutException();
+        }
+        else await gate.WaitAsync(ct);
         try
         {
             using var files=new Storage(new Dictionary<string,string>{{"music",Root}},_=>null);
@@ -124,7 +135,7 @@ public sealed partial class MusicStore
             }
             return new(local.Location,local.Path,stamp,fp);
         }
-        finally {verifier.Release();}
+        finally {gate.Release();}
     }
 
     internal async Task VerifyShelf(CancellationToken ct)
@@ -138,12 +149,15 @@ public sealed partial class MusicStore
             catch(Exception e) when(e is SqliteException or KeyNotFoundException)
             {
                 // A concurrent delete or DB failure must not prevent later takes being checked.
-                using var db=Open();
-                Run(db,"UPDATE vault_index SET state='pending',reason='index_write_failed' WHERE track=$p0",id);
+                try
+                {
+                    using var db=Open();
+                    db.DefaultTimeout=1;
+                    Run(db,"UPDATE vault_index SET state='pending',reason='index_write_failed' WHERE track=$p0",id);
+                }
+                catch(SqliteException) { /* DB unavailable. Keep the previous pending state and continue. */ }
             }
         }
-        ct.ThrowIfCancellationRequested();
-        FlushReviews();
     }
 
     internal async Task VerifyTake(string id,TakeVerification? request,CancellationToken ct)
@@ -161,15 +175,18 @@ public sealed partial class MusicStore
                     r[3] as long?,r[4] as long?,r[5] as string,r[6] as long?),id).SingleOrDefault()??throw new KeyNotFoundException();
 
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
-        if(VerificationTimeout==TimeSpan.Zero)timeout.Cancel();
-        else timeout.CancelAfter(VerificationTimeout);
+        var budget=passive?VerificationTimeout:ManualVerificationTimeout;
+        if(budget==TimeSpan.Zero)timeout.Cancel();
+        else timeout.CancelAfter(budget);
         Sample? sample=null;
+        bool hasOriginHash=false;
         string state="pending",reason="not_verified";
         try
         {
             var token=timeout.Token;
             var origin=JsonNode.Parse(row.Origin) as JsonObject??throw new JsonException();
             var expected=origin["sha256"]?.ToString();
+            hasOriginHash=expected!=null;
             // Regenerated content can have an unchanged timestamp and size.
             if(expected!=null && !string.Equals(expected,row.Hash,StringComparison.OrdinalIgnoreCase))
                 row=row with {Hash=null};
@@ -181,6 +198,7 @@ public sealed partial class MusicStore
             else (state,reason)=("ready","");
         }
         catch(OperationCanceledException) when(!ct.IsCancellationRequested) {reason="verification_timeout";}
+        catch(TimeoutException) {reason="verification_busy";}
         catch(PlaceholderUnavailableException) {(state,reason)=("placeholder","cloud_unavailable");}
         catch(FileNotFoundException) {reason="master_missing";}
         catch(DirectoryNotFoundException) {reason="folder_missing";}
@@ -207,7 +225,7 @@ public sealed partial class MusicStore
             var old=new Catalog(writer).LocationHash(sample.Location);
             if(old!=null && old!=sample.Content.Sha256 && swap==null)
             {
-                (state,reason,previous)=("pending","replacement_required",old);
+                (state,reason,previous)=("pending",hasOriginHash?"replacement_required":"origin_hash_missing",old);
             }
             else
             {
@@ -273,9 +291,12 @@ public sealed partial class MusicStore
         var previous=new Catalog(db).LocationHash(loc);
         if(previous!=null && previous!=fp.Sha256)
         {
-            IndexState(db,track.id,"pending","replacement_required",track.file_path,fp.Bytes,stamp,fp.Sha256,previous);
+            bool known=track.provenance["sha256"]!=null;
+            IndexState(db,track.id,"pending",known?"replacement_required":"origin_hash_missing",
+                track.file_path,fp.Bytes,stamp,fp.Sha256,previous);
+            Run(db,"UPDATE revisions SET version=version+1 WHERE name='tracks'");
             tx.Commit();
-            throw new InvalidDataException("棚で原盤の差し替えを承認してください。");
+            throw new InvalidDataException(known?"棚で原盤の差し替えを承認してください。":"先に出自のハッシュを確認してください。");
         }
         AttachTake(db,tx,track.id,source);
         IndexState(db,track.id,"ready","verified_at_start",Path.Combine(Root,loc.Key),fp.Bytes,stamp,fp.Sha256);

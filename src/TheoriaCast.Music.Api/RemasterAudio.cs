@@ -66,7 +66,7 @@ public sealed partial class CreatorAudio
                     "-map_metadata","-1","-fflags","+bitexact","-flags:a","+bitexact","-c:a",format.codec,wav],null,ct);
                 var after=await Measure(["-i",wav],ct);
                 if(RemasterPcm.Read(wav)!=format)throw new InvalidDataException("書き出しで PCM 形式またはフレーム数が変わりました。");
-                if(Math.Abs(after.lufs-target)<=.5 && after.dbtp<=ceiling){
+                if(Vault.Catalog.OnTarget(after.lufs,target) && after.dbtp<=ceiling){
                     string outputHash=await AudioHash(wav,ct);
                     string version=(await Run(["-version"],null,ct,true)).Split('\n')[0].Trim();
                     var recipe=JsonSerializer.SerializeToNode(new {id=job,kind="remaster",source=track??Path.GetFileName(source),

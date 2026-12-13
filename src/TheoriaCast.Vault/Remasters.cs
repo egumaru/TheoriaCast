@@ -10,6 +10,12 @@ public sealed record MasterJob(string Database,Location Destination,string Direc
 
 public sealed partial class Catalog
 {
+    // FFmpeg reports decimal measurements. Compare inclusive decimal edges even across
+    // a binary exponent boundary, for example -16.1 versus -15.6.
+    public static bool OnTarget(double measured,double target) => Within(measured,target,0.5m);
+    static bool Within(double a,double b,decimal limit) =>
+        Math.Abs(a-b)<1 && (a==b || Math.Abs((decimal)a-(decimal)b)<=limit);
+
     public static async Task<MasterPair> InspectMaster(string physicalPath,Location destination,
         string title,Remeasure measure,CancellationToken ct)
     {
@@ -43,7 +49,7 @@ public sealed partial class Catalog
             || Sha(data["output_sha256"])!=fp.Sha256 || Sha(data["verification"]?["files"]?[wav])!=fp.Sha256
             || !Number(after?["dbtp"],out var peak) || !Number(settings?["ceiling_dbtp"],out var ceiling)
             || !Number(after?["lufs"],out var lufs) || !Number(settings?["target_lufs"],out var target)
-            || peak>ceiling || Math.Abs(lufs-target)>0.5)
+            || peak>ceiling || !OnTarget(lufs,target))
             throw new InvalidDataException("Unverified master.");
         // Run a fresh measurement on the exact bytes being registered, including packaged output.
         var temp=packed?Directory.CreateTempSubdirectory("vault-audit-"):null;
@@ -53,11 +59,8 @@ public sealed partial class Catalog
             if(temp!=null)zip!.GetEntry(wav)!.ExtractToFile(path);
             using var locked=File.OpenRead(path);
             var actual=await measure(path,ct);
-            // Compare the decimal measurements (e.g. -1.21 vs -1.20), including the exact 0.01 edge.
-            static bool Agrees(double a,double b) => Math.Abs(a-b)<=.01 ||
-                (Math.Abs(a-b)<.02 && Math.Abs((decimal)a-(decimal)b)<=0.01m);
             if(!double.IsFinite(actual.Lufs) || !double.IsFinite(actual.Peak) || actual.Peak>ceiling
-                || Math.Abs(actual.Lufs-target)>.5 || !Agrees(actual.Lufs,lufs) || !Agrees(actual.Peak,peak)
+                || !OnTarget(actual.Lufs,target) || !Within(actual.Lufs,lufs,.01m) || !Within(actual.Peak,peak,.01m)
                 || await Storage.Hash(locked,ct)!=fp)
                 throw new InvalidDataException("Independent measurement failed.");
         }

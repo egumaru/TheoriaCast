@@ -55,12 +55,15 @@ try
             await process.WaitForExitAsync();
             if(process.ExitCode!=0)throw new Exception("junction setup failed");
         }
-        try {storage.Local(local with{Key="junction/inside.wav"});throw new Exception("junction");}
-        catch(UnauthorizedAccessException){passed++;}
-        using var mounted=new Storage(new Dictionary<string,string>{{"catalog",junction}},_=>null);
-        try {mounted.Local(local with{Key="inside.wav"});throw new Exception("junction mount");}
-        catch(UnauthorizedAccessException){passed++;}
-        Directory.Delete(junction,recursive:false);
+        try
+        {
+            try {storage.Local(local with{Key="junction/inside.wav"});throw new Exception("junction");}
+            catch(UnauthorizedAccessException){passed++;}
+            using var mounted=new Storage(new Dictionary<string,string>{{"catalog",junction}},_=>null);
+            try {mounted.Local(local with{Key="inside.wav"});throw new Exception("junction mount");}
+            catch(UnauthorizedAccessException){passed++;}
+        }
+        finally {Directory.Delete(junction,recursive:false);}
         var offlineLoc=local with{Key="offline.wav"};
         var offlineFile=Path.Combine(root,offlineLoc.Key);
         File.Copy(path,offlineFile);
@@ -288,6 +291,9 @@ try
     await RejectMaster(status:"pending");
     await RejectMaster(peak:-.5);
     await RejectMaster(lufs:-13.49,measured:-13.49);
+    Check(Catalog.OnTarget(-16.1,-15.6) && Catalog.OnTarget(-14.5,-14),"inclusive lower target");
+    Check(Catalog.OnTarget(-15.6,-16.1) && Catalog.OnTarget(-13.5,-14),"inclusive upper target");
+    Check(!Catalog.OnTarget(-16.1001,-15.6) && !Catalog.OnTarget(-15.5999,-16.1),"decimal target excess");
     await RejectMaster(lufs:-14.51,measured:-14.51);
     await RejectMaster(lufs:-14.5,measured:-14.501);
     await RejectMaster(measuredPeak:-1.2101);
