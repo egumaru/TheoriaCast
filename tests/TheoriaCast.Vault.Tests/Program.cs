@@ -17,6 +17,13 @@ try
     var file=Path.Combine(root,"catalog.sqlite");
     using var db=Catalog.Open(file);
     var catalog=new Catalog(db);
+    bool Listed(string slug)
+    {
+        using var q=db.CreateCommand();
+        q.CommandText="SELECT count(*) FROM vault_listed WHERE slug=$slug";
+        q.Parameters.AddWithValue("$slug",slug);
+        return (long)q.ExecuteScalar()! > 0;
+    }
     var handler=new DownloadStub();
     using var storage=new Storage(new Dictionary<string,string>{{"catalog",root}},_=>"placeholder",handler);
     var local=new Location("local","track.wav","catalog");
@@ -135,12 +142,32 @@ try
     foreach(var state in new[]{"unreviewed","hold","reviewed","rejected"})
     {
         catalog.Update(id,state);
+        Check(!Listed("release-track"),"ineligible asset hidden: "+state);
         Denied(id,approval);
     }
     catalog.Update(id,"adopted",license:"unverified");
     Denied(id,approval);
     Check(catalog.Find(id)!.License=="unverified","approval preserves license");
     catalog.Update(id,"adopted",license:"egumarumusic");
+    Check(Listed("release-track") && catalog.Public(new()).Count==0,"eligible for approval but still private");
+    using (var tx=db.BeginTransaction())
+    {
+        using var q=db.CreateCommand();
+        q.Transaction=tx;
+        q.CommandText="""
+            UPDATE vault_assets SET status='unreviewed' WHERE id=$other;
+            INSERT INTO vault_site(slug,title) VALUES('empty-record','no sources');
+            INSERT INTO vault_site(slug,title,full_asset,preview) VALUES('mixed-record','mixed',$other,$ok);
+            SELECT count(*) FROM vault_listed WHERE slug='empty-record'
+              OR (slug='mixed-record' AND (full_asset IS NOT NULL OR preview IS NULL));
+            """;
+        q.Parameters.AddWithValue("$other",hidden);
+        q.Parameters.AddWithValue("$ok",id);
+        Check((long)q.ExecuteScalar()! == 0,"empty and unreviewed references fail closed");
+        q.CommandText="SELECT count(*) FROM vault_listed WHERE slug='mixed-record' AND preview=$ok";
+        Check((long)q.ExecuteScalar()! == 1,"eligible preview preserved");
+        tx.Rollback();
+    }
     Denied(id,approval with {Slug="missing"});
     Denied(hidden,approval);
     catalog.Update(id,"published",approval);

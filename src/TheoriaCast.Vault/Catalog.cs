@@ -46,7 +46,7 @@ public sealed partial class Catalog(SqliteConnection db)
         catch { connection.Dispose(); throw; }
     }
 
-    const int CurrentVersion=3;
+    const int CurrentVersion=4;
     int Version(string part) => Rows("SELECT version FROM vault_schema WHERE part=$p0",r=>r.GetInt32(0),part).SingleOrDefault();
     public void Migrate(SqliteTransaction tx)
     {
@@ -98,11 +98,15 @@ public sealed partial class Catalog(SqliteConnection db)
         DROP VIEW IF EXISTS vault_public;
         DROP VIEW IF EXISTS vault_listed;
         CREATE VIEW vault_listed AS
-          SELECT slug,full_asset,preview FROM vault_site s
-          WHERE NOT EXISTS(SELECT 1 FROM vault_site_absent x WHERE x.slug=s.slug);
+          SELECT s.slug,master.id AS full_asset,sample.id AS preview
+          FROM vault_site s
+          LEFT JOIN vault_assets AS master ON master.id=s.full_asset AND master.status IN ('adopted','published')
+          LEFT JOIN vault_assets AS sample ON sample.id=s.preview AND sample.status IN ('adopted','published')
+          WHERE (master.id IS NOT NULL OR sample.id IS NOT NULL)
+            AND NOT EXISTS(SELECT 1 FROM vault_site_absent x WHERE x.slug=s.slug);
         CREATE VIEW vault_public AS
           SELECT public_title AS title,kind,slug,license,method FROM vault_assets
-          WHERE visibility='public' AND license='egumarumusic'
+          WHERE visibility='public' AND status='published' AND license='egumarumusic'
             AND EXISTS(SELECT 1 FROM vault_listed s WHERE s.slug=vault_assets.slug AND vault_assets.id IN (s.full_asset,s.preview))
             AND kind IN ('audio','video','image') AND method IN ('withheld','remaster','original','edit');
         """;
