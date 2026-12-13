@@ -1,8 +1,8 @@
-# TheoriaCast.Vault 1.0.0
+# TheoriaCast.Vault 0.1.0
 
 制作で選んだテイクから、原盤と仕上げの条件に戻れるようにする .NET ライブラリです。素材は保管先に残し、SQLite に所在・SHA-256・来歴・利用条件・採用状態を記録します。同じ内容のファイルには複数の所在を関連付けられます。
 
-[公式サイト](https://theoriacast.online/#vault) · [リリース](https://github.com/egumaru/TheoriaCast/releases/tag/vault-v1.0.0)
+[公式サイト](https://theoriacast.online/#vault) · [リリース](https://github.com/egumaru/TheoriaCast/releases/tag/vault-v0.1.0)
 
 ## まず手元の WAV で試す
 

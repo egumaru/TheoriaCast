@@ -98,7 +98,7 @@ public sealed class Server(Catalog catalog,JsonSerializerOptions json,Func<long>
                     action="initialize";
                     var version=(string?)msg["params"]?["protocolVersion"];
                     result=new {protocolVersion=version is "2024-11-05" or "2025-03-26" or "2025-11-25"?version:"2025-06-18",
-                        capabilities=new{tools=new{}},serverInfo=new{name="TheoriaCast.Vault",version="1.0.0"}};
+                        capabilities=new{tools=new{}},serverInfo=new{name="TheoriaCast.Vault",version="0.1.0"}};
                     initialized=true;
                     break;
                 case "ping": action="ping"; result=new{}; break;
