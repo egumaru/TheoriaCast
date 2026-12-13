@@ -1,0 +1,6 @@
+**/bin/
+**/obj/
+*.sqlite*
+*.wav
+provenance.json
+.vs/
