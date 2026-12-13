@@ -149,10 +149,17 @@ try
     Check(reader.Public(new()).Single().Provenance=="配信用リマスタ","explicit metadata");
     using(var down=new Storage(new Dictionary<string,string>{{"catalog",Path.Combine(root,"offline")}},_=>null))
     {
-        try {await Site("[]",down);throw new Exception("unreachable snapshot");}
+        try {await Site(siteJson,down);throw new Exception("unreachable snapshot");}
         catch(IOException){Check(reader.Public(new()).Count==1,"offline snapshot has no effect");}
     }
-    await Site("[]");
+    Check(await Site("[]") is {Reason:"empty_site_list",Rows.Count:0}
+        && reader.Public(new()).Count==1,"empty snapshot preserves public state");
+    const string omittedListing="""[{"slug":"retained-listing","title":"別の作品"}]""";
+    Check(await Site(omittedListing) is {Reason:"mass_withdrawal_requires_confirmation",PublicBefore:1,WouldWithdraw:1,Rows.Count:0}
+        && reader.Public(new()).Count==1,"library entry point guards full withdrawal");
+    using(var confirmed=new MemoryStream(Encoding.UTF8.GetBytes(omittedListing)))
+        Check((await catalog.ImportSite(confirmed,storage,"catalog",default,allowMassWithdrawal:true)).Reason==null,
+            "library entry point accepts explicit confirmation");
     Check(reader.Public(new()).Count==0 && catalog.Find(id)!.Visibility=="private","omitted listing withdrawn");
     Denied(id,approval);
     await Site(siteJson);
@@ -237,7 +244,8 @@ try
     catalog.Update(id,"adopted");
     catalog.Update(id,"published",approval with {Slug="test__--track"});
     Check(reader.Public(new()).Single().Id=="test__--track","shared slug rules");
-    await Site(siteJson);
+    using(var confirmed=new MemoryStream(Encoding.UTF8.GetBytes(siteJson)))
+        await catalog.ImportSite(confirmed,storage,"catalog",default,allowMassWithdrawal:true);
     Check(reader.Public(new()).Count==0,"omitted preview in nonempty snapshot");
     catalog.Update(id,"hold");
     Directory.CreateDirectory(Path.Combine(root,"site-track"));

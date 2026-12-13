@@ -1,17 +1,32 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace TheoriaCast.Vault;
 
 public sealed record SiteRow(int Item,string? Slug,string Outcome,string? Reason);
-public sealed record SiteImport(string Batch,List<SiteRow> Rows);
+public sealed record SiteImport(string Batch,List<SiteRow> Rows)
+{
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public string? Reason {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public int? PublicBefore {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public int? WouldWithdraw {get;init;}
+}
 
 public sealed partial class Catalog
 {
     sealed record SiteItem(string Slug,string Title,Receipt? Full,Receipt? Preview,string? Genre,string? Category);
-    public async Task<SiteImport> ImportSite(Stream input,Storage storage,string mount,CancellationToken ct)
+    public Task<SiteImport> ImportSite(Stream input,Storage storage,string mount,CancellationToken ct) =>
+        ImportSite(input,storage,mount,ct,allowMassWithdrawal:false);
+
+    public async Task<SiteImport> ImportSite(Stream input,Storage storage,string mount,CancellationToken ct,bool allowMassWithdrawal)
     {
-        storage.CheckMount(mount);
         using var list=await JsonDocument.ParseAsync(input,cancellationToken:ct);
+        var result=new SiteImport(Guid.NewGuid().ToString("N"),[]);
+        if(list.RootElement.GetArrayLength()==0)
+            return result with {Reason="empty_site_list"};
+        storage.CheckMount(mount);
         var staged=new List<(SiteItem? Data,string? Slug,string? Error)>();
         foreach(var entry in list.RootElement.EnumerateArray())
         {
@@ -58,7 +73,8 @@ public sealed partial class Catalog
         // A missing file is meaningful only when its mount is online. Do not hold the writer lock while hashing.
         storage.CheckMount(mount);
         using var tx=db.BeginTransaction();
-        var result=new SiteImport(Guid.NewGuid().ToString("N"),[]);
+        // Compare the same public surface before and after applying the snapshot under the writer lock.
+        var publicBefore=Rows("SELECT slug FROM vault_public",r=>r.GetString(0));
         foreach(var (item,slug,error) in staged)
         {
             ct.ThrowIfCancellationRequested();
@@ -127,6 +143,17 @@ public sealed partial class Catalog
             """);
         ct.ThrowIfCancellationRequested();
         storage.CheckMount(mount);
+        if(!allowMassWithdrawal && publicBefore.Count>0)
+        {
+            var publicAfter=Rows("SELECT slug FROM vault_public",r=>r.GetString(0));
+            int removed=publicBefore.Except(publicAfter,StringComparer.Ordinal).Count();
+            if(removed>publicBefore.Count/2)
+            {
+                tx.Rollback();
+                return new(result.Batch,[]) {Reason="mass_withdrawal_requires_confirmation",
+                    PublicBefore=publicBefore.Count,WouldWithdraw=removed};
+            }
+        }
         tx.Commit();
         return result;
     }

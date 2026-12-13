@@ -7,7 +7,9 @@ using TheoriaCast.Vault;
 var json=new JsonSerializerOptions(JsonSerializerDefaults.Web) {
     UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,
     PropertyNameCaseInsensitive=false, AllowDuplicateProperties=false, MaxDepth=12 };
-if (args.Length!=1 || args[0] is not ("public" or "internal" or "import" or "approve" or "site"))
+const string MassWithdrawalFlag="--allow-mass-withdrawal";
+bool allowMassWithdrawal=args is ["site",MassWithdrawalFlag];
+if (!allowMassWithdrawal && (args.Length!=1 || args[0] is not ("public" or "internal" or "import" or "approve" or "site")))
     return 2;
 try
 {
@@ -53,8 +55,17 @@ try
         name=>Environment.GetEnvironmentVariable("THEORIACAST_VAULT_"+name.ToUpperInvariant()+"_TOKEN"));
     if(args[0]=="site")
     {
-        var report=await catalog.ImportSite(Console.OpenStandardInput(),storage!,Setting("SITE_MOUNT"),default);
+        var report=await catalog.ImportSite(Console.OpenStandardInput(),storage!,Setting("SITE_MOUNT"),default,allowMassWithdrawal);
         Console.WriteLine(JsonSerializer.Serialize(report,json));
+        if(report.Reason is {} reason)
+        {
+            Console.Error.WriteLine(reason switch {
+                "empty_site_list"=>"Site import rejected (empty_site_list). Supply a non-empty complete site list.",
+                "mass_withdrawal_requires_confirmation"=>$"Site import rejected ({reason}). Would withdraw {report.WouldWithdraw} of {report.PublicBefore} public works. Verify the list before using {MassWithdrawalFlag}.",
+                _=>$"Site import rejected ({reason})."
+            });
+            return 1;
+        }
         return report.Rows.Any(r=>r.Outcome=="failed")?1:0;
     }
     var server=new Server(catalog,storage,json);

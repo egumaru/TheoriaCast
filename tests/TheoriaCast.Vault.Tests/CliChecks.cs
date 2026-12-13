@@ -13,7 +13,7 @@ internal static class CliChecks
         var track=Directory.CreateDirectory(Path.Combine(root,"theme")).FullName;
         File.WriteAllText(Path.Combine(track,"sample.wav"),"test");
         var json=JsonSerializerOptions.Web;
-        async Task<(int Code,string Output,string Error)> Cli(string mode,string text)
+        async Task<(int Code,string Output,string Error)> Cli(string mode,string text,params string[] options)
         {
             var command=Path.Combine(AppContext.BaseDirectory,"TheoriaCast.Vault.Mcp"+(OperatingSystem.IsWindows()?".exe":""));
             var info=new ProcessStartInfo(command)
@@ -22,6 +22,7 @@ internal static class CliChecks
                 RedirectStandardOutput=true,RedirectStandardError=true,StandardInputEncoding=new UTF8Encoding(false)
             };
             info.ArgumentList.Add(mode);
+            foreach(var option in options)info.ArgumentList.Add(option);
             info.Environment["THEORIACAST_VAULT_DB"]=dbFile;
             info.Environment["THEORIACAST_VAULT_ROOTS"]=JsonSerializer.Serialize(new {test=root});
             info.Environment["THEORIACAST_VAULT_SITE_MOUNT"]="test";
@@ -45,6 +46,12 @@ internal static class CliChecks
         check(site.Code!=0 && site.Output.Contains("failed") && site.Output.Contains("\"ok\""),"mixed site CLI");
         using var db=Catalog.Open(dbFile);
         var catalog=new Catalog(db);
+        long LoggedRows()
+        {
+            using var cmd=db.CreateCommand();
+            cmd.CommandText="SELECT count(*) FROM vault_site_log";
+            return (long)cmd.ExecuteScalar()!;
+        }
         var id=catalog.Search(new()).Single().Id;
         var publish=JsonSerializer.Serialize(new {id,publication=new {publicTitle="曲",slug="theme"}});
         catalog.Update(id,"adopted");
@@ -62,13 +69,65 @@ internal static class CliChecks
         File.WriteAllText(Path.Combine(track,"sample.wav"),"new master");
         var swap=JsonSerializer.Serialize(new[]{new {slug="theme",title="new",file="sample.wav",
             replaceFile=new {previousSha256=catalog.Find(id)!.Sha256,reason="replace audio"}}});
-        check((await Cli("site",swap)).Code==0 && catalog.Public(new()).Count==0,"site replacement revoked");
+        const string confirmation="--allow-mass-withdrawal";
+        var priorLog=LoggedRows();
+        var rejectedSwap=await Cli("site",swap);
+        check(rejectedSwap.Code==1 && rejectedSwap.Error.Contains("Would withdraw 1 of 1")
+            && catalog.Public(new()).Single().Id=="theme" && catalog.Search(new("new")).Count==0
+            && LoggedRows()==priorLog && catalog.LocationHash(new("local","theme/sample.wav","test"))==catalog.Find(id)!.Sha256,
+            "replacement withdrawal counted and all tentative edits rolled back");
+        check((await Cli("site",swap,confirmation)).Code==0 && catalog.Public(new()).Count==0,"confirmed replacement revoked");
         var next=catalog.Search(new("new")).Single().Id;
         catalog.Update(next,"adopted",license:"egumarumusic");
         check((await Cli("approve",publish.Replace(id,next))).Code==0 && (await Cli("site",swap)).Code==0
             && catalog.Public(new()).Count==1,"site replacement replay retains explicit approval");
-        check((await Cli("site","[]")).Code==0 && catalog.Public(new()).Count==0,"empty snapshot CLI");
-        check((await Cli("site",swap)).Code==0 && catalog.Public(new()).Count==0,"relisting is private");
+        priorLog=LoggedRows();
+        foreach(var options in new[]{Array.Empty<string>(),new[]{confirmation}})
+        {
+            var empty=await Cli("site","[]",options);
+            using var response=JsonDocument.Parse(empty.Output);
+            check(empty.Code==1 && response.RootElement.GetProperty("reason").GetString()=="empty_site_list"
+                && empty.Error.Contains("empty_site_list") && catalog.Public(new()).Single().Id=="theme"
+                && LoggedRows()==priorLog,"empty snapshot cannot be forced");
+        }
+        var cantWrite=await Cli("public","",confirmation);
+        check(cantWrite.Code==2 && catalog.Public(new()).Count==1,"confirmation is limited to site CLI");
+
+        var listing=JsonSerializer.Deserialize<List<JsonElement>>(swap)!;
+        var companions=new[]{"one","two","three"};
+        foreach(var slug in companions)
+        {
+            Directory.CreateDirectory(Path.Combine(root,slug));
+            File.WriteAllText(Path.Combine(root,slug,"song.wav"),slug);
+            listing.Add(JsonSerializer.SerializeToElement(new {slug,title=slug,file="song.wav"}));
+        }
+        string Set(int count)=>JsonSerializer.Serialize(listing.Take(count));
+        async Task ApproveCompanions()
+        {
+            foreach(var slug in companions)
+            {
+                var asset=catalog.Search(new(slug)).Single();
+                catalog.Update(asset.Id,"adopted",license:"egumarumusic");
+                check((await Cli("approve",JsonSerializer.Serialize(new {id=asset.Id,publication=new {publicTitle=slug,slug}}))).Code==0,
+                    "companion approval "+slug);
+            }
+        }
+        check((await Cli("site",Set(4))).Code==0,"ordinary full import");
+        await ApproveCompanions();
+        check((await Cli("site",Set(2))).Code==0 && catalog.Public(new()).Count==2,"exactly half does not require confirmation");
+        check((await Cli("site",Set(4))).Code==0 && catalog.Public(new()).Count==2,"relisting is private");
+        await ApproveCompanions();
+        priorLog=LoggedRows();
+        var mass=await Cli("site",Set(1));
+        using(var report=JsonDocument.Parse(mass.Output))
+            check(mass.Code==1 && mass.Error.Contains(confirmation) &&
+                report.RootElement.GetProperty("reason").GetString()=="mass_withdrawal_requires_confirmation"
+                && report.RootElement.GetProperty("wouldWithdraw").GetInt32()==3
+                && report.RootElement.GetProperty("publicBefore").GetInt32()==4
+                && report.RootElement.GetProperty("rows").GetArrayLength()==0
+                && catalog.Public(new()).Count==4 && LoggedRows()==priorLog,"guard and diagnostics for three of four");
+        check((await Cli("site",Set(1),confirmation)).Code==0 && catalog.Public(new()).Single().Id=="theme",
+            "confirmed three of four");
         var second=await Cli("internal","""
             {"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}
             {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"vault_get","arguments":{"id":"x","content":true}}}
