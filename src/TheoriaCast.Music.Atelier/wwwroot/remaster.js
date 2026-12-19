@@ -63,7 +63,7 @@
   let serial=0;
   function clear(){
     serial++;result.querySelector("audio")?.pause();result.replaceChildren();status.textContent="";start.disabled=!presets || presetServer!==window.atelierServerId;
-    if(start.disabled && panel.open)loadPresets();
+    if(start.disabled && panel.open)status.textContent=unsupported;
   }
   source.addEventListener("change",clear);
   panel.addEventListener("input",clear);

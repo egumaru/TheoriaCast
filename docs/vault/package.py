@@ -32,7 +32,11 @@ def main():
                 if name.endswith(".csproj") and b"TheoriaCast.Music" in data:
                     raise ValueError("Vault must remain independent of Music")
                 archive.writestr(name, data)
-        os.link(package, args.output)  # Publish atomically without replacing an existing archive.
+        # Windows rename refuses existing targets even on non-NTFS drives.
+        if os.name == "nt":
+            package.rename(args.output)
+        else:
+            os.link(package, args.output)
 
 
 if __name__ == "__main__":
