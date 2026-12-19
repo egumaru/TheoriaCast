@@ -1,6 +1,6 @@
 ---
 name: theoriacast-music
-description: "歌詞を直す前に、元のテイクと変更したい行をAIに伝えます。音のアトリエのMCPに接続したAIが相談を読み、歌詞や曲の指示書の変更案を画面に返します。内容を確かめてから適用し、作曲を予約できます。 Use this skill to compose or revise a track in Sound Atelier. Point your assistant to a take and the line you want to change. Through Music MCP, it can return a lyric or prompt suggestion for you to review before you queue a new take."
+description: "歌詞を直す前に、元のテイクと変更したい行をAIに伝えます。音のアトリエのMCPに接続したAIが相談を読み、歌詞や曲の指示書の変更案を画面に返します。内容を確かめてから適用し、作曲を予約できます。 Compose music and revise generated tracks through the TheoriaCast.Music MCP server. Use when working with Sound Atelier, an open composition consultation, BGM or vocal jobs, pronunciation corrections, waveform edits, mixes, take reproduction, or track review."
 ---
 
 

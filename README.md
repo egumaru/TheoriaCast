@@ -35,6 +35,10 @@ The shared C# data contracts for Unity and .NET are available as **org.theoriaca
 
 ## Build and test Music and Visual
 
+Music の開発版は .NET 11 SDK（11.0.1xx）を使用します。Visual と Studio の公開ソースにある net10.0 プロジェクトの実行には .NET 10 ランタイムも必要です。
+
+Use SDK 11.0.1xx to build this branch. Running Visual and public Studio projects targeting net10.0 also requires the .NET 10 runtime.
+
 Music restores all dependencies from nuget.org using the SDK specified in `global.json`. To build Visual as well, extract the `vendor/nuget` folder from `TheoriaCast-Atelier-0.2.5-preview.1.zip` into the checkout. Visual uses those 13 frozen packages. [Preview archive](https://github.com/Egumaru/TheoriaCast/releases/tag/atelier-v0.2.5-preview.1)
 
 音のアトリエは、リポジトリのルートで以下の Music 用コマンドを実行すると、全依存を nuget.org から復元できます。素材のアトリエもビルドする場合は、上記の先行版 ZIP から `vendor/nuget` を配置して Visual 用コマンドを実行します。起動手順は各ガイドを参照してください。[音のアトリエ](src/TheoriaCast.Music/README.md)・[素材のアトリエ](src/TheoriaCast.Visual/README.md)
@@ -52,7 +56,5 @@ dotnet run --project tests/TheoriaCast.Visual.UnitTests -c Release --no-build
 To build four self-contained distribution archives, run `python src/TheoriaCast.Music/package.py --music-version 0.2.6-dev --vault-version 0.1.1-dev` with Python 3.11+ and the .NET 11.0.1xx SDK. The release contains two separate applications on each OS. Model weights and external music engines are supplied by each user.
 
 The Music source is licensed under [Apache License 2.0](LICENSE). Each binary archive includes notices for its distributed dependencies.
-
-Music の開発版は .NET 11 SDK（11.0.1xx）を使用します。Visual と Studio の公開ソースにある net10.0 プロジェクトの実行には .NET 10 ランタイムも必要です。
 
 [配信用リマスタとVaultの移行手順](docs/vault/music-remaster.md)

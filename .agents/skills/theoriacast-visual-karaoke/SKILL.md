@@ -1,6 +1,6 @@
 ---
 name: theoriacast-visual-karaoke
-description: "歌詞が歌い出しに合う映像を作るための手順です。同じテイクのWAVと時刻付き歌詞を揃え、必要なガイド音符を加えて、VisualのMCPでカラオケバー、流れる五線譜、透過歌詞を書き出します。 Use Visual MCP to create a lyric overlay, karaoke bars or a scrolling score. Match the WAV and timed lyrics to the same take, add guide notes for bars or notation, then check the first lyric against the audio."
+description: "歌詞が歌い出しに合う映像を作るための手順です。同じテイクのWAVと時刻付き歌詞を揃え、必要なガイド音符を加えて、VisualのMCPでカラオケバー、流れる五線譜、透過歌詞を書き出します。 Generate TheoriaCast karaoke bar videos, scrolling staff videos, designed sheet-music PNG pages, or transparent lyric overlays from existing Music guide notes, timed lyric cues, and karaoke WAV using the Visual MCP server."
 ---
 
 # Generate karaoke videos
