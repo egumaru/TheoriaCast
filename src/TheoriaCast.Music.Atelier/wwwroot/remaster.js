@@ -39,22 +39,33 @@
     for(const [key,input] of Object.entries(inputs))input.placeholder=values[key]??t("自動","Auto");
     bands.forEach((band,index)=>Object.entries(band).forEach(([key,input])=>{input.placeholder=values.eq[index][key];}));
   }
-  let loading=0;
+  let loading=0, pending;
   async function loadPresets(){
     if(!panel.open)return;
     const server=window.atelierServerId;
-    if(presets && presetServer===server)return;
+    if((presets && presetServer===server) || pending?.server===server && pending)return;
     const attempt=++loading;
+    pending={server};
     presets=presetServer=undefined;
     start.disabled=true;
+    status.textContent=t("接続先のプリセットを確認中…","Checking the selected server…");
     try{
       const available=await api("/creator/remaster/presets");
       if(attempt!==loading)return;
-      if(server!==window.atelierServerId || !Array.isArray(available) ||
+      if(server!==window.atelierServerId)return;
+      if(!Array.isArray(available) ||
          ![...preset.options].every(option=>available.some(p=>p.preset===option.value && p.eq?.length===4)))
         throw Error(unsupported);
       presets=available;presetServer=server;defaults();start.disabled=false;status.textContent="";
-    }catch{if(attempt===loading)status.textContent=unsupported;}
+    }catch(e){
+      if(attempt===loading)status.textContent=e.message===unsupported?unsupported:
+        t("プリセット取得失敗。接続とAPIの対応を確認し、開き直してください。","Could not load presets. Check the connection and API support, then reopen this panel.");
+    }finally{
+      if(attempt===loading){
+        pending=undefined;
+        if(window.atelierServerId!==server)void loadPresets();
+      }
+    }
   }
   panel.addEventListener("toggle",loadPresets);
   preset.addEventListener("change",defaults);
@@ -62,8 +73,10 @@
   start.type="button";start.disabled=true;status.setAttribute("role","status");panel.append(start,status,result);
   let serial=0;
   function clear(){
-    serial++;result.querySelector("audio")?.pause();result.replaceChildren();status.textContent="";start.disabled=!presets || presetServer!==window.atelierServerId;
-    if(start.disabled && panel.open)status.textContent=unsupported;
+    serial++;result.querySelector("audio")?.pause();result.replaceChildren();
+    start.disabled=!presets || presetServer!==window.atelierServerId;
+    if(!start.disabled)status.textContent="";
+    else if(presets && presetServer!==window.atelierServerId)void loadPresets();
   }
   source.addEventListener("change",clear);
   panel.addEventListener("input",clear);
