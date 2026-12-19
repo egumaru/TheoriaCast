@@ -1,6 +1,6 @@
 ---
 name: theoriacast-remaster
-description: 音のアトリエで採用済みのWAVから配信用マスターを作るときに使用。原盤保持、再測定、レシピ照合、試聴用の引き渡しまでを扱う。
+description: "採用したWAVを残し、音のアトリエで配信用の別ファイルを作る手順です。処理後の音量とピークを測り直し、レシピを照合してから、原盤と聴き比べます。 Prepare a separate distribution master in Sound Atelier. Keep the original WAV, recheck loudness and true peak, verify the recipe and listen to both versions at matched levels."
 ---
 
 # 配信用リマスタ

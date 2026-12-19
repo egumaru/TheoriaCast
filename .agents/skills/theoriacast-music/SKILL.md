@@ -1,7 +1,10 @@
 ---
 name: theoriacast-music
-description: Compose music and revise generated tracks through the TheoriaCast.Music MCP server. Use when working with Sound Atelier, an open composition consultation, BGM or vocal jobs, pronunciation corrections, waveform edits, mixes, take reproduction, or track review.
+description: "歌詞を直す前に、元のテイクと変更したい行をAIに伝えます。音のアトリエのMCPに接続したAIが相談を読み、歌詞や曲の指示書の変更案を画面に返します。内容を確かめてから適用し、作曲を予約できます。 Use this skill to compose or revise a track in Sound Atelier. Point your assistant to a take and the line you want to change. Through Music MCP, it can return a lyric or prompt suggestion for you to review before you queue a new take."
 ---
+
+
+配信用リマスタの前に接続中のAPIのプリセットとMCPの操作一覧を確認してください。公開版0.2.5のMCPには remaster_track がありません。対応版では remaster_track に track と settings を渡し、get_export で検証結果を確認します。自動採用や転送は行いません。
 
 # Compose and revise music
 

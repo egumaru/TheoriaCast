@@ -2,9 +2,9 @@
 
 [日本語](README.md) · [Scope and verification record (Japanese)](readiness.md)
 
-**This exercise requires the unreleased reference candidate's source.** Its steps and expected results serve as a baseline for the move to AIKernel providers and capabilities. The guides and sample cue are public. The Studio distribution format and release date are still open. [Migration mapping and acceptance criteria (Japanese)](aikernel-mapping.md)
+**This exercise requires the unreleased reference candidate's source.** Its steps and expected results serve as a baseline for the migration to new providers and capabilities. The guides and sample cue are public. The Studio distribution format and release date are still open. [Migration mapping and acceptance criteria (Japanese)](aikernel-mapping.md)
 
-On Windows, start a local control server, play a cue that turns the stage blue, read the saved color through the API, and export the scene as JSON. You can complete the exercise with no models.
+Try a scene change without loading an avatar. On a Windows PC, run a cue that turns the background blue, check the color through the API and save the scene as JSON. Restart with the same profile to check that the color was saved. This exercise requires the unreleased reference source.
 
 This exercise controls a scene on your PC. The remote supervision design allows an operator to monitor and stop a show, edit and approve a line on a phone, and receive the broadcast PC's execution result on that phone. This workflow is unimplemented. Speech synthesis, Unity rendering and broadcasting through OBS require a separate production setup.
 

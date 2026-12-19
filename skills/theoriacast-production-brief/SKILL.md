@@ -1,6 +1,6 @@
 ---
 name: theoriacast-production-brief
-description: TheoriaCastの制作や検証を引き渡す自己完結した指示書を作るときに使用。採用条件、照合方法、対象外、成果物の記入漏れを防ぐ。
+description: "制作を引き継ぐ人が、どの素材を使い、何を確認すれば納品できるか判断できるようにします。入力の版、変更しない範囲、検証方法、採用を決める人を一つの指示書にまとめます。 Write a production brief that stands on its own. Name the source versions, what must stay untouched, how to check the result and who decides whether to accept it."
 ---
 
 # 制作指示書

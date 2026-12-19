@@ -1,8 +1,8 @@
 # TheoriaCast.Contracts
 
-The shared C# data types describe a scene, its models and inputs, actions, playback state and renderer reports. A `StudioSnapshot` groups these into one message. The package supplies the data exchanged by applications. TheoriaCast.Music can be built independently.
+Unityと.NETで同じシーンを扱うためのC#共通型です。StudioSnapshot にモデルと入力、アクション、再生状態、描画結果をまとめて渡せます。Musicは単独でビルドできます。
 
-シーン、モデルと入力、アクション、再生状態、レンダラーの報告を表す共通の C# 型です。`StudioSnapshot` にそれらをまとめて受け渡せます。Music は単独でビルドできます。
+Use shared C# types to pass a scene between .NET and Unity. A StudioSnapshot carries models, inputs, actions, playback state and renderer reports. Music builds independently.
 
 ## Unity
 

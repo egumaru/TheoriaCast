@@ -1,6 +1,6 @@
 ---
 name: theoriacast-vertical-mv
-description: 既存の採用曲と利用許諾済み素材から縦型MVを組み立てるときに使用。構成、字幕同期、ループ、音量、最終エンコードの検査を行う。
+description: "採用曲と使用許諾のある素材で、スマホ向けの縦型MVを組み立てます。歌い出しと字幕を合わせ、文字の位置、音量、必要なループのつなぎ目を完成ファイルで確かめてから試写に回します。 Plan a vertical music video using an approved track and cleared visuals. Check lyric timing, mobile text placement, loudness and any loop point in the final encode before review."
 ---
 
 # 縦型MV

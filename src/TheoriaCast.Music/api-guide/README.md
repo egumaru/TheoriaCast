@@ -1,5 +1,7 @@
 # GPU サーバーの初期設定と engine.json
 
+例えば「二つ目のテイクの歌詞を見せて」と頼むとき、MCPを通じてAIが曲の一覧を読み、選んだ曲のIDから歌詞を確認できます。SKILL.md は、作曲の相談を読んで変更案を画面に返す手順書です。まずAIを使う端末でAtelierを起動し、connection.json を読み込んで、作曲サーバーを選んでください。
+
 **YuE2で歌詞ブロックを歌い直す設定（0.2.5、任意）**　ノードマニフェストの `types` に `retake_section` を追加します。`stem_python` にDemucs 4.0.1・互換のtorchとtorchaudio・soundfileを導入したPythonを、`stem_weights` に公式の `955717e8-8726e21a.th` を指定します。`stem_device` の既定値は `cpu` です。YuE2とWhisperを設定し、APIで能力を固定している場合は同じ種別を追加してください。[ワーカーの設定とMCPの実例](vocal-retakes.md)
 
 GPU で作曲する人向けの手順です。まず GPU 機でエンジン単体の作曲を一度試してください。API を展開したフォルダーで以下の操作を行います。[English](README.en.md)

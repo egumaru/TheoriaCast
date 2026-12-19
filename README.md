@@ -1,16 +1,20 @@
 # TheoriaCast
-Theoria Castは、AIKernel.Theoria上に構築される、Local-first型の遠隔監督AIキャスティングシステムである。
-AI推論、音声合成、アバター描画、配信処理は利用者のEdge環境で実行し、遠隔地のOperatorは軽量なRelayを介して承認・編集・停止を行う。
-Relayは命令を中継するが、実行の最終権限は常にEdgeに残る。通信、認証、データ鮮度、承認期限のいずれかを検証できない場合、新しいAI発話を開始しない。
-なお、まだ開発中のため、公開に向けて準備中。
+
+TheoriaCastは、アバター番組の配信と、音楽・映像の制作を支えるツール群です。音のアトリエで曲を作り、素材のアトリエで歌詞を映像に重ね、Vaultで制作に使った素材の来歴をたどれます。
+
+配信本体のStudioは開発中です。作曲には音のアトリエ 0.2.5 正式版、画像や歌詞映像の制作には素材のアトリエ先行版、素材の登録にはVault 0.1.0のソースをお使いください。
+
+TheoriaCast is a set of tools for avatar broadcasts, music and video. Compose a song in Sound Atelier, create a timed lyric overlay in Visual Atelier and trace the assets you used with Vault.
+
+Studio, the broadcast platform, is in development. Start with Sound Atelier 0.2.5 for music, the Visual Atelier preview for images and lyric videos, or the Vault 0.1.0 source for cataloging assets.
 
 ## TheoriaCast.Music
 
-TheoriaCast is an integrated broadcasting environment under development. Music is its independently distributed composition tool. Install the API alongside your own generation engine on a local or cloud GPU, then import the server's connection file into Sound Atelier.
+Queue a song or instrumental from your browser, then compare the takes. Set up the API, your own engine and models on a GPU machine. Import its connection file into Sound Atelier on the computer where you compose.
 
 製品名、配布版、ソースの確認方法は[製品別の版表記](docs/versioning.md)を参照してください。0.2.5 は音のアトリエの正式版です。
 
-TheoriaCast 本体は開発中です。音のアトリエは0.2.5正式版を配布しています。手元またはクラウドの GPU 機にエンジンと API を用意し、Atelier に接続ファイルを読み込みます。
+音のアトリエでは、ブラウザーからBGMや歌の作曲を予約し、届いたテイクを聴き比べられます。GPU機にAPIと作曲エンジン、モデルを用意し、作曲するPCのAtelierに接続ファイルを読み込みます。
 
 - [日本語インストールガイドと操作マニュアル](src/TheoriaCast.Music/README.md)
 - [English installation and user guide](src/TheoriaCast.Music/README.en.md)
@@ -31,9 +35,9 @@ The shared C# data contracts for Unity and .NET are available as **org.theoriaca
 
 ## Build and test Music and Visual
 
-Music restores all dependencies from nuget.org using the SDK specified in `global.json`. To build Visual as well, extract the `vendor/nuget` folder from `TheoriaCast-Atelier-0.2.5-preview.1.zip` into the checkout. Visual uses those 13 frozen AIKernel packages. [Preview archive](https://github.com/Egumaru/TheoriaCast/releases/tag/atelier-v0.2.5-preview.1)
+Music restores all dependencies from nuget.org using the SDK specified in `global.json`. To build Visual as well, extract the `vendor/nuget` folder from `TheoriaCast-Atelier-0.2.5-preview.1.zip` into the checkout. Visual uses those 13 frozen packages. [Preview archive](https://github.com/Egumaru/TheoriaCast/releases/tag/atelier-v0.2.5-preview.1)
 
-音のアトリエは、リポジトリのルートで以下の Music 用コマンドを実行すると、AIKernel を含む全依存を nuget.org から復元できます。素材のアトリエもビルドする場合は、上記の先行版 ZIP から `vendor/nuget` を配置して Visual 用コマンドを実行します。起動手順は各ガイドを参照してください。[音のアトリエ](src/TheoriaCast.Music/README.md)・[素材のアトリエ](src/TheoriaCast.Visual/README.md)
+音のアトリエは、リポジトリのルートで以下の Music 用コマンドを実行すると、全依存を nuget.org から復元できます。素材のアトリエもビルドする場合は、上記の先行版 ZIP から `vendor/nuget` を配置して Visual 用コマンドを実行します。起動手順は各ガイドを参照してください。[音のアトリエ](src/TheoriaCast.Music/README.md)・[素材のアトリエ](src/TheoriaCast.Visual/README.md)
 
 ```sh
 dotnet restore TheoriaCast.Music.slnx
@@ -45,6 +49,10 @@ dotnet build TheoriaCast.Visual.slnx -c Release --no-restore
 dotnet run --project tests/TheoriaCast.Visual.UnitTests -c Release --no-build
 ```
 
-To build four self-contained distribution archives, run `python src/TheoriaCast.Music/package.py --music-version 0.2.6-dev --vault-version 0.1.1-dev` with Python 3.11+ and the .NET 11 SDK. The release contains two separate applications on each OS. Model weights and external music engines are supplied by each user.
+To build four self-contained distribution archives, run `python src/TheoriaCast.Music/package.py --music-version 0.2.6-dev --vault-version 0.1.1-dev` with Python 3.11+ and the .NET 11.0.1xx SDK. The release contains two separate applications on each OS. Model weights and external music engines are supplied by each user.
 
 The Music source is licensed under [Apache License 2.0](LICENSE). Each binary archive includes notices for its distributed dependencies.
+
+Music の開発版は .NET 11 SDK（11.0.1xx）を使用します。Visual と Studio の公開ソースにある net10.0 プロジェクトの実行には .NET 10 ランタイムも必要です。
+
+[配信用リマスタとVaultの移行手順](docs/vault/music-remaster.md)

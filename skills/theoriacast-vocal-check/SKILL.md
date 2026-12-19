@@ -1,6 +1,6 @@
 ---
 name: theoriacast-vocal-check
-description: 合成歌唱と歌詞正本の読みを突合し、誤唱・発音の揺れ・ASR誤認識を切り分ける。修正や再生成の判断材料を作るときに使用。
+description: "歌詞と聞こえ方が違う行を見つけたら、音声認識の結果を原詞の読みと照らし、前後を含めて聴き直します。時刻と所見を残し、再試聴が必要な箇所と修正したい箇所を分けます。 Check a sung line against the intended reading and listen in context. Mark the time and distinguish a recognition error from a phrase that needs another listen or a retake."
 ---
 
 # 歌唱チェック

@@ -4,7 +4,7 @@
 
 [日本語](README.md) · [Official site](https://theoriacast.online/en/) · [GitHub Releases](https://github.com/egumaru/TheoriaCast/releases/tag/atelier-v0.2.5)
 
-Queue background music and songs for TheoriaCast, audition takes and edit them in a browser. Install the engine and API on a **local or cloud GPU machine**. Run Atelier on the computer where you use the browser. Both programs can also run on the same computer.
+Make background music or a song, compare takes and edit the result in a browser. Run the API with your music engine and models on a GPU machine. Import its connection file into Atelier. You can use one PC or connect to a machine on your network or in the cloud.
 
 ## Install the two applications
 

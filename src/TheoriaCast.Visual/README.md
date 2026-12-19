@@ -1,8 +1,12 @@
 # 素材のアトリエ（Visual Atelier）
 
+画像の処理条件をAIと確認するには、接続ファイルの mcp_url からVisualのMCPに接続します。元画像のレシピを読み、同じ条件でもう一度処理するか、一項目だけ変えて見比べられます。API（/api/v1/visual/）とStreamable HTTP MCPは同じ素材・ジョブ・レシピを扱い、どちらもBearer認証を使います。
+
+Use Visual MCP to inspect an image recipe, repeat the edit or change one setting for comparison. For a karaoke video, retrieve the saved job recipe and render it again with the verified audio. Connect through mcp_url in the connection file. Both the API and Streamable HTTP MCP use Bearer authentication.
+
 0.2.5-preview.1 を初めて使う方は、画像の取り込み、背景編集、採用・書き出し、カラオケ動画の順に画面を見ながら進められます。[日本語操作ガイド](https://theoriacast.online/guide/visual/) · [English user guide](https://theoriacast.online/guide/visual/en/) · [オフライン版 ZIP](https://theoriacast.online/guide/downloads/TheoriaCast-Atelier-Guides-0.2.5.zip)
 
-PNG・JPEG の取り込み、一括イラスト化、サイズ変換、背景編集、素材セットの確認・承認を行います。画像は選択した API サーバーの素材棚に保存されます。参照にはサーバー識別子、素材 ID、SHA-256 を使います。
+一枚のPNGやJPEGから、ジャケットと縦動画用の画像を作ります。候補を見比べて画風を決めたら、同じレシピを素材セットに使えます。画像は選んだAPIサーバーの素材棚に保存し、サーバー識別子、素材ID、SHA-256で参照します。
 
 ## 起動
 

@@ -1,6 +1,6 @@
 ---
 name: theoriacast-visual
-description: Use TheoriaCast Visual MCP to import PNG or JPEG assets, run image and inspection jobs, verify and download images, replay recipes, and prepare visual asset sets.
+description: "一枚の画像で画風を試し、選んだ仕上がりをほかのカットにも使うための手順です。VisualのMCPでPNGやJPEGを取り込み、加工した画像を確認してレシピを再利用し、候補を素材セットにまとめます。 Use Visual MCP to try a look on one image before processing the rest of a set. Import a PNG or JPEG, compare the results, reuse the recipe and collect the shots you want to review."
 ---
 
 # Work with Visual assets
