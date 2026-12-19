@@ -65,6 +65,11 @@ internal static class AutomationChecks
             }
             Assert(At(shifted,1,0)==4096*256 && At(shifted,1,1)==0 && At(shifted,2,0)==0 &&
                 At(shifted,2,1)==Math.Round(-8192*256*Math.Pow(10,-6d/20)), "absolute stereo positions");
+            var gap = await Render(lane with {
+                clips=[new("first",new(take)),new("next",new(take),start_sample:4097)],
+                automation=[new("mixer","gain_db",[new(0,0),new(4097,-6)],"step")]});
+            Assert(At(gap,0,0)==4096*256 && At(gap,4096,0)==0 &&
+                At(gap,4097,0)==Math.Round(4096*256*Math.Pow(10,-6d/20)), "automation clock through silent gap");
         }
         long n = real ? 48000 : 1;
         var shaped = lane with {dsp=[new("pad","gain_pan",[])],automation=[
@@ -94,8 +99,12 @@ internal static class AutomationChecks
         await Render(lane);
         var restored=Call(new("rollback",id,head,revision:render));
         Assert(JsonNode.DeepEquals(restored["revision"]!["manifest"],revision["manifest"]),"rollback");
-        Call(new("regenerate",id,revision:render));
+        string jobId=(string)Call(new("regenerate",id,revision:render))["job"]!;
         await store.RunExport(default);
+        var regenerated=tools.ExportJob(jobId);
+        Assert(regenerated.state=="done" &&
+            (string?)regenerated.recipe?["verification"]?["wav_sha256"]==Convert.ToHexStringLower(SHA256.HashData(mixed)),
+            "MCP regeneration receipt");
         using var audioAgain = store.OpenTrackAudio(render,default);
         Assert(SHA256.HashData(audioAgain).SequenceEqual(SHA256.HashData(mixed)),"regeneration changed audio");
         Console.WriteLine("PASS automation: validation, MCP, changes, rollback, WAV regeneration");
