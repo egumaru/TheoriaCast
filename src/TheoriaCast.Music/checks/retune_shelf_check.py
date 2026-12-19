@@ -119,7 +119,7 @@ def main():
     if args.playwright_path: sys.path.insert(0,args.playwright_path)
     from playwright.sync_api import sync_playwright
     src=Path(__file__).resolve().parents[2]
-    def dll(name): return src/name/"bin/Release/net10.0"/(name+".dll")
+    def dll(name): return src/name/"bin/Release/net11.0"/(name+".dll")
     with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
         work=Path(tmp); data=work/"library"; descriptor=work/"connection.json"
         host=stack.enter_context(service(args.dotnet,dll("TheoriaCast.Music.Api"),

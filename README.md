@@ -45,6 +45,6 @@ dotnet build TheoriaCast.Visual.slnx -c Release --no-restore
 dotnet run --project tests/TheoriaCast.Visual.UnitTests -c Release --no-build
 ```
 
-To build four self-contained distribution archives, run `python src/TheoriaCast.Music/package.py` with Python 3.11+ and the .NET 10 SDK. The release contains two separate applications on each OS. Model weights and external music engines are supplied by each user.
+To build four self-contained distribution archives, run `python src/TheoriaCast.Music/package.py --music-version 0.2.6-dev --vault-version 0.1.1-dev` with Python 3.11+ and the .NET 11 SDK. The release contains two separate applications on each OS. Model weights and external music engines are supplied by each user.
 
 The Music source is licensed under [Apache License 2.0](LICENSE). Each binary archive includes notices for its distributed dependencies.

@@ -1,4 +1,4 @@
-"""Build self-contained Music archives. Requires .NET 10 and Python 3.11+."""
+"""Build self-contained Music archives. Requires .NET 11 and Python 3.11+."""
 import argparse
 import base64
 import hashlib

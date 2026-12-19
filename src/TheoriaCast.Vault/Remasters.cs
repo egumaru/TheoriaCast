@@ -13,8 +13,17 @@ public sealed partial class Catalog
     // FFmpeg reports decimal measurements. Compare inclusive decimal edges even across
     // a binary exponent boundary, for example -16.1 versus -15.6.
     public static bool OnTarget(double measured,double target) => Within(measured,target,0.5m);
-    static bool Within(double a,double b,decimal limit) =>
-        Math.Abs(a-b)<1 && (a==b || Math.Abs((decimal)a-(decimal)b)<=limit);
+    static bool Within(double a,double b,decimal limit)
+    {
+        // Recover the decimal spelling used in JSON. Direct double-to-decimal
+        // conversion can retain binary noise at an inclusive boundary.
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        const System.Globalization.NumberStyles style = System.Globalization.NumberStyles.Float;
+        return double.IsFinite(a) && double.IsFinite(b) && Math.Abs(a-b)<1 &&
+            decimal.TryParse(a.ToString("R",culture),style,culture,out var left) &&
+            decimal.TryParse(b.ToString("R",culture),style,culture,out var right) &&
+            Math.Abs(left-right)<=limit;
+    }
 
     public static async Task<MasterPair> InspectMaster(string physicalPath,Location destination,
         string title,Remeasure measure,CancellationToken ct)

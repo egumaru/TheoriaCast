@@ -149,7 +149,7 @@ def main():
     args = parser.parse_args()
     src = Path(__file__).resolve().parents[2]
     def dll(name):
-        return src / name / "bin/Release/net10.0" / (name + ".dll")
+        return src / name / "bin/Release/net11.0" / (name + ".dll")
 
     with tempfile.TemporaryDirectory(prefix="theoria-provider-") as root, ExitStack() as stack:
         folder = Path(root)
