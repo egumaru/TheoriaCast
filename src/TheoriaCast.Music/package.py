@@ -133,13 +133,34 @@ def archive_app(app_dir, dest, project, rid):
                 raise ValueError("TAR integrity error")
 
 
+def check_versions(app, project, versions):
+    deps = json.loads((app / (project + ".deps.json")).read_text("utf-8"))
+    found = set()
+    for key, entry in deps["libraries"].items():
+        if entry["type"] != "project":
+            continue
+        name, version = key.split("/")
+        expected = versions.get(name.split(".")[1])
+        if version != expected or not version.startswith("0.") or not (app / (name + ".dll")).is_file():
+            raise ValueError(f"Unexpected project {key}, expected {expected}")
+        found.add(name)
+    required = {project}
+    if project.endswith(".Api"):
+        required.update({"TheoriaCast.Music", "TheoriaCast.Music.Mcp", "TheoriaCast.Vault"})
+    if not required <= found:
+        raise ValueError(f"Missing projects {required - found}")
+
+
 def main():
     p = argparse.ArgumentParser(__doc__)
     p.add_argument("--dotnet", default="dotnet")
     p.add_argument("--nuget-config", type=Path)
     p.add_argument("--packages", type=Path, default=Path(os.environ.get("NUGET_PACKAGES", Path.home()/".nuget/packages")))
     p.add_argument("--output", type=Path, default=ROOT/"artifacts/music-release")
+    p.add_argument("--music-version", required=True)
+    p.add_argument("--vault-version", required=True)
     args = p.parse_args()
+    versions = {"Music": args.music_version, "Vault": args.vault_version}
     packages = args.packages.resolve()
     dotnet = str(Path(shutil.which(args.dotnet) or args.dotnet).resolve())
     output = args.output.resolve()
@@ -152,7 +173,7 @@ def main():
                 print("Publishing", project, rid, flush=True)
                 file = ROOT / "src" / project / (project + ".csproj")
                 build = work / "build"
-                common = [str(file), "-r", rid, "-p:ArtifactsPath=" + str(build),
+                common = [str(file), "-p:MusicVersion=" + args.music_version, "-p:VaultVersion=" + args.vault_version, "-r", rid, "-p:ArtifactsPath=" + str(build),
                           "-p:RestorePackagesPath=" + str(packages), "-p:SelfContained=true"]
                 restore = [dotnet, "restore", *common]
                 if args.nuget_config:
@@ -163,6 +184,7 @@ def main():
                     subprocess.run([dotnet, "publish", *common, "-c", "Release", "--no-restore",
                                     "--self-contained", "true", "-p:DebugSymbols=false", "-p:DebugType=None",
                                     "-o", str(app_dir)], cwd=ROOT, check=True)
+                    check_versions(app_dir, project, versions)
                     include_materials(app_dir, project)
                     notices(app_dir, project, packages)
                     suffix = ".zip" if rid == "win-x64" else ".tar.gz"

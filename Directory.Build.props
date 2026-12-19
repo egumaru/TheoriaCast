@@ -5,8 +5,19 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
+  <!-- Use a scoped override so references retain their own product versions. -->
+  <PropertyGroup>
+    <MusicVersion Condition="'$(MusicVersion)' == ''">0.2.6-dev</MusicVersion>
+    <_ProductVersion Condition="$(MSBuildProjectName.StartsWith('TheoriaCast.Music'))">$(MusicVersion)</_ProductVersion>
+    <StudioVersion Condition="'$(StudioVersion)' == ''">0.1.0-dev</StudioVersion>
+    <_ProductVersion Condition="$(MSBuildProjectName.StartsWith('TheoriaCast.Studio'))">$(StudioVersion)</_ProductVersion>
+    <VaultVersion Condition="'$(VaultVersion)' == ''">0.1.1-dev</VaultVersion>
+    <_ProductVersion Condition="$(MSBuildProjectName.StartsWith('TheoriaCast.Vault'))">$(VaultVersion)</_ProductVersion>
+    <VisualVersion Condition="'$(VisualVersion)' == ''">0.2.5-preview.1.dev</VisualVersion>
+    <_ProductVersion Condition="$(MSBuildProjectName.StartsWith('TheoriaCast.Visual'))">$(VisualVersion)</_ProductVersion>
+    <Version>$(_ProductVersion)</Version>
+  </PropertyGroup>
   <PropertyGroup Condition="$(MSBuildProjectName.StartsWith('TheoriaCast.Music'))">
-    <Version>0.2.5-dev</Version>
     <Authors>Egumaru</Authors>
     <Product>TheoriaCast.Music</Product>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
