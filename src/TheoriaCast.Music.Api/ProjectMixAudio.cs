@@ -66,7 +66,7 @@ public sealed partial class MusicStore
         string sha;
         using(var audio=File.OpenRead(wav)) sha=HashAudio(audio);
         ct.ThrowIfCancellationRequested();
-        var recipe=new {renderer=version.manifest.schema switch {DspSchema=>"managed-dsp-pcm24/v3",ClipSchema=>"managed-timeline-pcm24/v2",_=>"managed-static-pcm24/v1"},project=target.project,revision=version.id,version.parent,
+        var recipe=new {renderer=version.manifest.schema switch {AutomationSchema=>"managed-automation-pcm24/v4",DspSchema=>"managed-dsp-pcm24/v3",ClipSchema=>"managed-timeline-pcm24/v2",_=>"managed-static-pcm24/v1"},project=target.project,revision=version.id,version.parent,
             version.changes,manifest=version.manifest,result_track=version.id,analysis,verification=new {wav_sha256=sha}};
         string relative=Path.Combine("mix-audio",target.project,version.id);
         string folder=Directory.CreateDirectory(Path.Combine(Root,relative)).FullName;

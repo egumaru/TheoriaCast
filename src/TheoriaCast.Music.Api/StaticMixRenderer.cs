@@ -28,8 +28,8 @@ internal static class StaticMixRenderer
                 bool muted = lane.mute || solo && !lane.solo;
                 var clips = new List<Input>();
                 // A mixer-only lane keeps the original per-clip accumulation and rounding order.
-                OfflineProcessor[] effects = !muted && lane.dsp?.Any(p=>p.type!="lane_mixer")==true
-                    ? lane.dsp.Select(p=>OfflineProcessor.Create(p,lane)).ToArray() : [];
+                OfflineProcessor[] effects = !muted && (lane.automation is {Length:>0} || lane.dsp?.Any(p=>p.type!="lane_mixer")==true)
+                    ? (lane.dsp is {Length:>0} ? lane.dsp : [MixDsp.Mixer()]).Select(p=>OfflineProcessor.Create(p,lane)).ToArray() : [];
                 var balance = effects.Length==0 ? OfflineProcessor.Balance(lane.gain_db,lane.pan,lane.invert_polarity) : (1d,1d);
                 foreach(var clip in lane.clips??[new("",new(lane.take,sha256:lane.sha256))]) {
                     var stream=open(clip.source);

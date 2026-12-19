@@ -15,17 +15,52 @@ internal abstract class OfflineProcessor
     internal static OfflineProcessor Create(MixProcessor item, ProjectLane lane)
     {
         var p = item.parameters;
+        // A cursor lives for one render. Process runs once per project frame,
+        // including silence before the first clip and between clips.
+        Envelope? Curve(string key) => lane.automation?.FirstOrDefault(
+            c => c.processor == item.id && c.parameter == key) is {} curve ? new(curve) : null;
+        if (item.type is "lane_mixer" or "gain_pan" && lane.automation?.Any(c=>c.processor==item.id)==true)
+        {
+            bool mixer = item.type=="lane_mixer";
+            return new MovingBalance(mixer?lane.gain_db:p["gain_db"], mixer?lane.pan:p["pan"],
+                mixer && lane.invert_polarity, Curve("gain_db"), Curve("pan"));
+        }
         return item.type switch
         {
             "lane_mixer" => new BalanceProcessor(Balance(lane.gain_db,lane.pan,lane.invert_polarity)),
             "gain_pan" => new BalanceProcessor(Balance(p["gain_db"],p["pan"])),
             "hpf" or "eq" => new StereoFilter(Biquad.Design(item.type,p)),
-            "compressor" => new Compressor(p["threshold_db"],p["ratio"],p["attack_ms"],p["release_ms"]),
-            "limiter" => new Limiter(p["ceiling_db"]),
+            "compressor" => new Compressor(p["threshold_db"],p["ratio"],p["attack_ms"],p["release_ms"],Curve("threshold_db")),
+            "limiter" => new Limiter(p["ceiling_db"],Curve("ceiling_db")),
             "reverb" => new Reverb(p),
             _ => throw new InvalidDataException("Unknown stored processor: " + item.type)
         };
     }
+    private sealed class Envelope(MixCurve curve)
+    {
+        private int index;
+        private long frame;
+        internal double Next()
+        {
+            long at = frame++;
+            var points = curve.points;
+            while (index+1 < points.Length && points[index+1].sample <= at) index++;
+            var left = points[index];
+            if (at <= left.sample || index+1 == points.Length || curve.interpolation=="step") return left.value;
+            var right = points[index+1];
+            return left.value + (right.value-left.value)*(at-left.sample)/(right.sample-left.sample);
+        }
+    }
+
+    private sealed class MovingBalance(double gain,double pan,bool invert,Envelope? volume,Envelope? position) : OfflineProcessor
+    {
+        internal override void Process(ref double left, ref double right)
+        {
+            var factors = Balance(volume?.Next() ?? gain, position?.Next() ?? pan, invert);
+            left *= factors.Left; right *= factors.Right;
+        }
+    }
+
     private sealed class BalanceProcessor((double Left,double Right) factors) : OfflineProcessor
     {
         internal override void Process(ref double left, ref double right)
@@ -38,7 +73,7 @@ internal abstract class OfflineProcessor
         { left = l.Step(left); right = r.Step(right); }
     }
     // Stereo-linked peak detector, hard knee, smoothed gain reduction in dB.
-    private sealed class Compressor(double threshold, double ratio, double attackMs, double releaseMs) : OfflineProcessor
+    private sealed class Compressor(double threshold, double ratio, double attackMs, double releaseMs, Envelope? curve) : OfflineProcessor
     {
         private readonly double attack = Math.Exp(-1000 / (Rate * attackMs));
         private readonly double release = Math.Exp(-1000 / (Rate * releaseMs));
@@ -46,7 +81,8 @@ internal abstract class OfflineProcessor
         internal override void Process(ref double left, ref double right)
         {
             double level = Math.Max(Math.Abs(left),Math.Abs(right));
-            double target = level > 0 ? Math.Max(0,20*Math.Log10(level)-threshold)*(1-1/ratio) : 0;
+            double activeThreshold = curve?.Next() ?? threshold;
+            double target = level > 0 ? Math.Max(0,20*Math.Log10(level)-activeThreshold)*(1-1/ratio) : 0;
             double coefficient = target > reduction ? attack : release;
             reduction = target + coefficient * (reduction-target);
             double gain = Linear(-reduction);
@@ -54,12 +90,13 @@ internal abstract class OfflineProcessor
         }
     }
     // Zero-lookahead stereo-linked sample-peak limiter. Round the upper bound inward to PCM24.
-    private sealed class Limiter(double ceilingDb) : OfflineProcessor
+    private sealed class Limiter(double ceilingDb, Envelope? curve) : OfflineProcessor
     {
-        private readonly double ceiling = Math.Floor(Linear(ceilingDb)*8388608)/8388608;
+        private readonly double fixedCeiling = Math.Floor(Linear(ceilingDb)*8388608)/8388608;
         internal override void Process(ref double left, ref double right)
         {
             double peak = Math.Max(Math.Abs(left),Math.Abs(right));
+            double ceiling = curve is null ? fixedCeiling : Math.Floor(Linear(curve.Next())*8388608)/8388608;
             if (peak <= ceiling) return;
             double gain = ceiling/peak;
             left *= gain; right *= gain;

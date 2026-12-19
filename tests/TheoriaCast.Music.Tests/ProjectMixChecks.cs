@@ -21,6 +21,7 @@ internal static class ProjectMixChecks
         var store=new MusicStore(root,creatorAudio:new CreatorAudio("unused")){MixKeepLatest=1};
         var chunk=await store.StageAudio(new(TinyWave()),default);
         var take=(await store.ImportRecording(new("test tone",[chunk.sha256]),default)).track;
+        await AutomationChecks.Check(store,take);
         var manifest=new MixManifest("static mix",[
             new("left",take,pan:-1,solo:true), new("right",take,start_sample:1,pan:1,solo:true,invert_polarity:true),
             new("muted solo",take,gain_db:12,mute:true,solo:true), new("non-solo",take,gain_db:12)]);

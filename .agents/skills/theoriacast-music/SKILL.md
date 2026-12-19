@@ -8,6 +8,19 @@ description: "歌詞を直す前に、元のテイクと変更したい行をAI�
 
 # Compose and revise music
 
+## 時間軸オートメーション / Automation
+
+1. Check the selected shelf with `get_music_versions` and verify that the `mix_projects` tool advertises automation. Use its `input` argument for each command. Stop on older servers. Read the current project with `{"action":"get","project":"PROJECT"}` and keep the returned head. Preserve clips, DSP ordering and source hashes. Save a named snapshot first.
+2. Set manifest.schema to `theoriacast.automation-mix/v4`. Merge the following entry into the chosen track's `automation` array. Preserve unrelated curves. At 48,000 frames/second these absolute project coordinates lower the lane by 12 dB from 2 to 4 seconds, with one-second ramps. Values replace the static parameter, so use the original level for the first and last points.
+
+```json
+{"processor":"mixer","parameter":"gain_db","interpolation":"linear","points":[{"sample":48000,"value":0},{"sample":96000,"value":-12},{"sample":192000,"value":-12},{"sample":240000,"value":0}]}
+```
+
+3. Use strictly increasing nonnegative integer samples, 1–4096 points and one curve per target. Linear interpolates values in their native units, step holds until the next point. The first and last values extend to the edges. Use mixer or an existing gain_pan ID for gain_db or pan, a compressor ID for threshold_db, or a limiter ID for ceiling_db. For a fade, ramp from −120 dB to the intended gain. Ducking uses explicit intervals.
+4. `save` with project, expected (latest head) and the entire manifest. Check revision.changes.updated_tracks and the pinned curves. After each mutation use the new head. On conflict read again. `render` with project and expected, keep the render revision ID and poll `get_export` using the job ID. Record recipe.verification.wav_sha256.
+5. 復元は `history` で対象版を確かめ、`{"action":"rollback","project":"PROJECT","expected":"HEAD","revision":"RENDER"}`。元の歌声や伴奏が残っていることを確認し、`{"action":"regenerate","project":"PROJECT","revision":"RENDER"}` を実行する。返されたジョブを追跡してWAVのハッシュを照合する。自動採用や公開はしない。
+
 Use the MCP server connected to the user's Atelier. Codex and Claude Code share the tools and can answer the same GUI consultation. Calls use the server selected in that Atelier. In the tool picker names may have the configured MCP server name as a prefix. Read the Japanese guide when working in Japanese. [日本語](references/ja.md)
 
 ## Start from a draft

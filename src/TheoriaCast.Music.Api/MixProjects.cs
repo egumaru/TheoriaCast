@@ -41,7 +41,7 @@ public sealed partial class MusicStore
     private MixManifest Pin(MixManifest? manifest)
     {
         if(manifest==null || string.IsNullOrWhiteSpace(manifest.title) || manifest.tracks==null ||
-           manifest.schema is not ("theoriacast.static-mix/v1" or ClipSchema or DspSchema) || manifest.time_unit!="samples" || manifest.sample_rate!=StaticMixRenderer.Rate ||
+           manifest.schema is not ("theoriacast.static-mix/v1" or ClipSchema or DspSchema or AutomationSchema) || manifest.time_unit!="samples" || manifest.sample_rate!=StaticMixRenderer.Rate ||
            !ValidGain(manifest.master_gain_db) || manifest.bpm is {} bpm && (!double.IsFinite(bpm)||bpm<=0))
             throw new ArgumentException("Check the project title, sample clock, BPM and master gain.");
         var names=new HashSet<string>(StringComparer.Ordinal);
@@ -54,10 +54,15 @@ public sealed partial class MusicStore
             var track=GetTrack(lane.take);
             string sha=(string?)track.provenance["sha256"]??throw new InvalidDataException("Take has no WAV hash.");
             if(!IsHash(sha) || lane.sha256!=null && lane.sha256!=sha) throw new InvalidDataException("Take hash mismatch: "+lane.take);
-            if(lane.clips!=null && manifest.schema is not (ClipSchema or DspSchema)) throw new ArgumentException("Clip lanes require the timeline schema.");
-            pinned.Add(lane with {sha256=sha,clips=PinClips(lane),dsp=MixDsp.Pin(lane.dsp)});
+            if(lane.clips!=null && manifest.schema is not (ClipSchema or DspSchema or AutomationSchema)) throw new ArgumentException("Clip lanes require the timeline schema.");
+            var chain=MixDsp.Pin(lane.dsp);
+            var curves=MixDsp.PinCurves(lane.automation,chain);
+            pinned.Add(lane with {sha256=sha,clips=PinClips(lane),dsp=chain,automation=curves});
         }
-        return manifest with {tracks=pinned.ToArray(), schema=pinned.Any(lane=>lane.dsp is {Length:>0})?DspSchema:manifest.schema};
+        return manifest with {tracks=pinned.ToArray(), schema=pinned.Any(lane=>lane.automation!=null)?AutomationSchema:
+            pinned.Any(lane=>lane.dsp is {Length:>0})?DspSchema:
+            manifest.schema!=AutomationSchema?manifest.schema:
+            pinned.Any(lane=>lane.clips!=null)?ClipSchema:"theoriacast.static-mix/v1"};
     }
     private static bool ValidGain(double value)=>double.IsFinite(value) && value is >= -120 and <= 36;
     private static JsonObject Changes(MixManifest? old,MixManifest current)

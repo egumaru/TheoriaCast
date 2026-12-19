@@ -18,6 +18,36 @@ internal static class MixDsp
             new("wet", 0.2, 0, 1), new("dry", 1, 0, 1), new("predelay_ms", 15, 0, 250)]
     };
 
+    internal static MixCurve[]? PinCurves(MixCurve[]? curves, MixProcessor[]? chain)
+    {
+        if (curves is not {Length: > 0}) return null;
+        var seen = new HashSet<(string,string)>();
+        if (curves.Length > 64) throw new ArgumentException("Too many automation curves.");
+        foreach (var c in curves)
+        {
+            if (c is null || !seen.Add((c.processor,c.parameter)) || c.points is not {Length: > 0 and <= 4096}
+                || c.interpolation is not ("linear" or "step"))
+                throw new ArgumentException("Supply one linear or step curve per target, with 1–4096 points.");
+            string? type = c.processor == MixerId ? "lane_mixer" : chain?.FirstOrDefault(p => p.id == c.processor)?.type;
+            Parameter spec = (type,c.parameter) switch
+            {
+                ("lane_mixer" or "gain_pan","gain_db" or "pan") => Types["gain_pan"].First(p => p.Name == c.parameter),
+                ("limiter","ceiling_db") => Types["limiter"][0],
+                ("compressor","threshold_db") => Types["compressor"][0],
+                _ => throw new ArgumentException("Unsupported automation target or missing processor.")
+            };
+            long last = -1;
+            foreach (var point in c.points)
+            {
+                if (point is null || point.sample <= last || point.sample >= (uint.MaxValue-36L)/6 ||
+                    !double.IsFinite(point.value) || point.value < spec.Min || point.value > spec.Max)
+                    throw new ArgumentException($"Invalid sample order or value for {c.processor}.{c.parameter}.");
+                last = point.sample;
+            }
+        }
+        return curves;
+    }
+
     internal static MixProcessor[]? Pin(MixProcessor[]? chain)
     {
         if (chain is not {Length: > 0}) return chain;
@@ -49,6 +79,7 @@ internal static class MixDsp
 
 public sealed partial class MusicStore
 {
+    internal const string AutomationSchema = "theoriacast.automation-mix/v4";
     internal const string DspSchema = "theoriacast.dsp-mix/v3";
     private MixManifest EditDsp(MixManifest manifest, MixProjectCommand command)
     {
