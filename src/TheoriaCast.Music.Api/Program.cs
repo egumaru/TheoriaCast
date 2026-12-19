@@ -16,7 +16,7 @@ if (args.FirstOrDefault() == "remaster")
     }
     Console.CancelKeyPress += Cancel;
     try { await CreatorAudio.RemasterCommand(args[1..], cancellation.Token); }
-    catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { Environment.ExitCode = 130; }
+    catch (Exception) when (cancellation.IsCancellationRequested) { Environment.ExitCode = 130; }
     catch (Exception e) { Console.Error.WriteLine(e.Message); Environment.ExitCode = 1; }
     finally { Console.CancelKeyPress -= Cancel; }
     return;

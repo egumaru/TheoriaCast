@@ -1,7 +1,9 @@
 """Build the source-only Vault distribution from the committed dev tree."""
 import argparse
+import os
 from pathlib import Path
 import subprocess
+import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,12 +24,15 @@ def main():
     if any(Path(n).suffix.lower() not in {".cs", ".csproj", ".json", ".props", ".targets", ".md", ".py", ".config", ""}
            or Path(n).stem in {"RemasterAudio", "RemasterDynamics", "RemasterPcm", "RemasterSettings"} for n in names):
         raise ValueError("Unexpected files in Vault tree")
-    with zipfile.ZipFile(args.output, "x", zipfile.ZIP_DEFLATED) as archive:
-        for name in names:
-            data = subprocess.check_output(["git", "show", commit + ":" + name], cwd=ROOT)
-            if name.endswith(".csproj") and b"TheoriaCast.Music" in data:
-                raise ValueError("Vault must remain independent of Music")
-            archive.writestr(name, data)
+    with tempfile.TemporaryDirectory(dir=args.output.parent) as staging:
+        package = Path(staging) / "Vault.zip"
+        with zipfile.ZipFile(package, "x", zipfile.ZIP_DEFLATED) as archive:
+            for name in names:
+                data = subprocess.check_output(["git", "show", commit + ":" + name], cwd=ROOT)
+                if name.endswith(".csproj") and b"TheoriaCast.Music" in data:
+                    raise ValueError("Vault must remain independent of Music")
+                archive.writestr(name, data)
+        os.link(package, args.output)  # Publish atomically without replacing an existing archive.
 
 
 if __name__ == "__main__":

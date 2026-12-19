@@ -39,25 +39,31 @@
     for(const [key,input] of Object.entries(inputs))input.placeholder=values[key]??t("自動","Auto");
     bands.forEach((band,index)=>Object.entries(band).forEach(([key,input])=>{input.placeholder=values.eq[index][key];}));
   }
-  panel.addEventListener("toggle",async()=>{
+  let loading=0;
+  async function loadPresets(){
     if(!panel.open)return;
     const server=window.atelierServerId;
     if(presets && presetServer===server)return;
+    const attempt=++loading;
+    presets=presetServer=undefined;
     start.disabled=true;
     try{
       const available=await api("/creator/remaster/presets");
+      if(attempt!==loading)return;
       if(server!==window.atelierServerId || !Array.isArray(available) ||
          ![...preset.options].every(option=>available.some(p=>p.preset===option.value && p.eq?.length===4)))
         throw Error(unsupported);
       presets=available;presetServer=server;defaults();start.disabled=false;status.textContent="";
-    }catch{status.textContent=unsupported;}
-  });
+    }catch{if(attempt===loading)status.textContent=unsupported;}
+  }
+  panel.addEventListener("toggle",loadPresets);
   preset.addEventListener("change",defaults);
   const start=el("button",t("リマスタを作成","Render remaster")),status=el("p"),result=el("div");
   start.type="button";start.disabled=true;status.setAttribute("role","status");panel.append(start,status,result);
   let serial=0;
   function clear(){
     serial++;result.querySelector("audio")?.pause();result.replaceChildren();status.textContent="";start.disabled=!presets || presetServer!==window.atelierServerId;
+    if(start.disabled && panel.open)loadPresets();
   }
   source.addEventListener("change",clear);
   panel.addEventListener("input",clear);
