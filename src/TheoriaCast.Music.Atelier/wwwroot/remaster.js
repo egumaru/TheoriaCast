@@ -31,7 +31,8 @@
     }
     bands.push(band);eq.append(row);
   }
-  let presets;
+  let presets, presetServer;
+  const unsupported=t("この接続先のリマスタ機能を確認できません。APIと接続用MCPを更新してから開き直してください。","Remaster unavailable. Update the selected API and MCP connector, then reopen this panel.");
   function defaults(){
     const values=presets?.find(p=>p.preset===preset.value);
     if(!values)return;
@@ -39,15 +40,24 @@
     bands.forEach((band,index)=>Object.entries(band).forEach(([key,input])=>{input.placeholder=values.eq[index][key];}));
   }
   panel.addEventListener("toggle",async()=>{
-    if(!panel.open || presets)return;
-    try{presets=await api("/creator/remaster/presets");defaults();}catch(e){status.textContent=e.message;}
+    if(!panel.open)return;
+    const server=window.atelierServerId;
+    if(presets && presetServer===server)return;
+    start.disabled=true;
+    try{
+      const available=await api("/creator/remaster/presets");
+      if(server!==window.atelierServerId || !Array.isArray(available) ||
+         ![...preset.options].every(option=>available.some(p=>p.preset===option.value && p.eq?.length===4)))
+        throw Error(unsupported);
+      presets=available;presetServer=server;defaults();start.disabled=false;status.textContent="";
+    }catch{status.textContent=unsupported;}
   });
   preset.addEventListener("change",defaults);
   const start=el("button",t("リマスタを作成","Render remaster")),status=el("p"),result=el("div");
-  start.type="button";status.setAttribute("role","status");panel.append(start,status,result);
+  start.type="button";start.disabled=true;status.setAttribute("role","status");panel.append(start,status,result);
   let serial=0;
   function clear(){
-    serial++;result.querySelector("audio")?.pause();result.replaceChildren();status.textContent="";start.disabled=false;
+    serial++;result.querySelector("audio")?.pause();result.replaceChildren();status.textContent="";start.disabled=!presets || presetServer!==window.atelierServerId;
   }
   source.addEventListener("change",clear);
   panel.addEventListener("input",clear);
@@ -58,6 +68,7 @@
     const current=()=>serial===token && source.value===track && window.atelierServerId===server;
     try {
       if(!track)throw Error(t("曲を選択してください。","Select a track."));
+      if(!presets || presetServer!==server)throw Error(unsupported);
       const settings={preset:preset.value};
       for(const [key,input] of Object.entries(inputs))if(input.value!=="")settings[key]=input.valueAsNumber;
       if(bands.some(b=>Object.values(b).some(i=>i.value!==""))){
@@ -68,6 +79,7 @@
       start.disabled=true;status.textContent=t("音源を測定して書き出しています…","Measuring and rendering…");
       let job=await api("/creator/remaster","POST",{track,kind:"remaster",remaster:settings});
       while(current() && ["queued","running"].includes(job.state)){
+        status.textContent=job.state==="queued"?t("順番待ち","Queued"):t("測定・処理中","Measuring and rendering");
         await new Promise(resolve=>setTimeout(resolve,1500));if(!current())return;
         job=await api("/creator/jobs/"+encodeURIComponent(job.id));
       }

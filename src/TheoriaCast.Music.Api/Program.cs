@@ -8,7 +8,17 @@ using TheoriaCast.Music.Mcp;
 
 if (args.FirstOrDefault() == "remaster")
 {
-    await CreatorAudio.RemasterCommand(args[1..],CancellationToken.None);
+    using var cancellation = new CancellationTokenSource();
+    void Cancel(object? sender, ConsoleCancelEventArgs e)
+    {
+        e.Cancel = true;
+        cancellation.Cancel();
+    }
+    Console.CancelKeyPress += Cancel;
+    try { await CreatorAudio.RemasterCommand(args[1..], cancellation.Token); }
+    catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { Environment.ExitCode = 130; }
+    catch (Exception e) { Console.Error.WriteLine(e.Message); Environment.ExitCode = 1; }
+    finally { Console.CancelKeyPress -= Cancel; }
     return;
 }
 

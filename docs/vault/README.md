@@ -4,7 +4,7 @@
 
 ## 接続
 
-.NET 10 SDK でリポジトリのルートからビルドします。
+.NET 11 SDK でリポジトリのルートからビルドします。
 
 ```sh
 dotnet build src/TheoriaCast.Vault.Mcp -c Release
@@ -106,3 +106,5 @@ Windows では実体で確認した表記を使用します。予約デバイス
 CLIで同じ原盤キーを差し替える場合だけ、最後に `--replace=<previous-sha256>` を追加します。相対出力先は作業ディレクトリを基準に解決します。新規原盤は処理開始時に登録します。差し替えは開始時に検査し、出力とレシピの検証に成功した時点で同時に確定します。再実行でも出力先には未使用のフォルダ名を指定してください。
 
 配布パッケージの skills 下で必要なフォルダを対応クライアントの Skill ディレクトリにコピーし、名称で呼び出します。たとえば「theoriacast-vocal-check で歌詞と採用テイクを行ごとに照合し、修正候補だけ報告」と依頼します。残りは theoriacast-remaster、theoriacast-vertical-mv、theoriacast-production-brief です。各 SKILL.md 単体でも手順を確認できます。
+
+[配信用リマスタの旧CLIからの移行と配布手順](music-remaster.md)

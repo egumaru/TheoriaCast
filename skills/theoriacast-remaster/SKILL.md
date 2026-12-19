@@ -5,8 +5,10 @@ description: 音のアトリエで採用済みのWAVから配信用マスター�
 
 # 配信用リマスタ
 
+先に `get_music_versions`、接続中のAPIの `GET /creator/remaster/presets`、MCPのツール一覧を確認する。`remaster_track` や `get_export` がない場合は接続用MCPとAPIの更新を案内し、別の曲棚に転送しない。公開検索用のVault MCPでは制作作業を行わない。
+
 1. 採用されたテイクID、原盤の SHA-256 と利用条件を照合する。歌唱未確認、権利不明、入力差し替え時は保留する。Vault 内部検索で既存の同じ入力・設定・処理版の検証済み出力がないか確かめる。
-2. 音のアトリエの `get_track` で原盤を確認し、`remaster_track` に `{"track":"<take-id>","settings":{"preset":"standard"}}` を渡す。別環境では同じアプリの `remaster` コマンドを使い、出力先を存在しないディレクトリにする。既存原盤と納品先を上書きしない。
+2. 音のアトリエの `get_track` で原盤を確認し、`remaster_track` に `{"track":"<take-id>","settings":{"preset":"standard"}}` を渡す。CLIの指定があれば `TheoriaCast.Music.Api remaster`を使い、出力先を存在しないディレクトリにする。既存原盤と納品先を上書きしない。
 3. 控えめは gentle（−16 LUFS）、標準は standard（−14）、しっかりは strong（−13）。既定天井は −1 dBTP。手動設定は変更理由と値を残す。歌唱のピッチやタイミングは触らない。
 4. `get_export` が完了したら原盤・出力を再ハッシュする。レシピの測定前後のLUFS、TP、LRA、EQの中心・Q・増減、コンプの設定と削減、ゲイン、先読みリミッターと削減量、処理版、出力のサンプルレート・ビット深度・尺を確認する。
 5. 再測定が目標±0.5 LUかつ天井以下で、レシピが verified、原盤不変、Vaultの出力に原盤とレシピの両IDがあれば試聴へ回す。一つでも欠けたら未検証と記録する。同条件を比較するときは同じツール版で別出力を作り、WAVのSHA-256を比べる。
