@@ -246,6 +246,59 @@ internal static class MidiChecks
         }
     }
 
+    private static async Task PlaybackLogFailure(string storage)
+    {
+        var wire = new Capture();
+        var journal = new FaultJournal();
+        using var api = new MidiProvider(storage, [new("sink", "loopback")], _ => wire, _ => journal);
+        var opened = await Call(api, "open", new { port = "sink", transport = "loopback" });
+        string session = opened.GetProperty("session").GetString()!;
+        wire.OnWrite = () => journal.Broken = true;
+        var started = await Call(api, "play_smf", new { session, smf_base64 = Convert.ToBase64String(Score()) });
+        await wire.First.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var status = await Call(api, "status", new { session }, "journal_failed");
+        var start = journal.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => JsonSerializer.Deserialize<JsonElement>(l)).Single(r => r.GetProperty("kind").GetString() == "start");
+        var backup = JsonSerializer.Deserialize<JsonElement>(
+            File.ReadLines(Path.Combine(storage, "midi", session, "safety.jsonl")).Single());
+        Require(status.GetProperty("playback").GetString() == "failed" &&
+            backup.GetProperty("detail").GetProperty("session").GetString() == session &&
+            backup.GetProperty("run_id").GetString() is string id && id == start.GetProperty("run_id").GetString() &&
+            backup.GetProperty("smf_sha256").GetString() == started.GetProperty("smf_sha256").GetString() &&
+            wire.Frames.SequenceEqual(new[] { "903C5A" }.Concat(Silence())), "backup playback identity");
+        await Call(api, "close", new { session }, "journal_failed");
+        Console.WriteLine("PASS MIDI SMF receipt failure: session, run, digest and 48 controllers");
+    }
+
+    private static async Task RequestCancellation(string storage)
+    {
+        foreach (bool sysex in new[] { false, true })
+        {
+            using var cancel = new CancellationTokenSource();
+            var wire = new Capture();
+            using var api = new MidiProvider(storage, [new("sink", "qemu")], _ => wire);
+            var opened = await Call(api, "open", new { port = "sink", transport = "qemu" });
+            string session = opened.GetProperty("session").GetString()!;
+            wire.OnWrite = () => { wire.OnWrite = null; cancel.Cancel(); };
+            var events = new[] { sysex ? Batch[5] : Batch[2], Batch[3] };
+            try
+            {
+                await api.CallAsync("midi_send", JsonSerializer.SerializeToElement(new { session, events }), Client, cancel.Token);
+                throw new Exception("Expected request cancellation.");
+            }
+            catch (OperationCanceledException ex) when (ex.CancellationToken == cancel.Token) { }
+            var status = await Call(api, "status", new { session });
+            var prefix = sysex ? new[] { "F04310", "F7" } : new[] { "913C58" };
+            Require(status.GetProperty("state").GetString() == "idle" &&
+                wire.Frames.SequenceEqual(prefix.Concat(Silence())),
+                "request cancellation, no stale batch or incomplete SysEx");
+            await Call(api, "close", new { session });
+            Require(Journal(storage, session).Count(r => r.GetProperty("kind").GetString() == "cancelled") == 1,
+                "request cancellation journal");
+        }
+        Console.WriteLine("PASS MIDI request cancellation between messages and inside SysEx");
+    }
+
     private static async Task MaxBatch(string storage)
     {
         var wire = new Capture { Slow = true };
@@ -335,6 +388,8 @@ internal static class MidiChecks
         await Probe("loopback", null, storage);
         await Faults(storage);
         await EmergencyChecks(storage);
+        await PlaybackLogFailure(storage);
+        await RequestCancellation(storage);
         await MaxBatch(storage);
         await SerialInterruption(storage);
         await PhysicalPolicy(storage);

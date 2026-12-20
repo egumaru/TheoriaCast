@@ -77,9 +77,9 @@ internal sealed class MidiSession
         }
     }
 
-    private void Backup(object detail)
+    private void Backup(object detail, Transfer? run = null)
     {
-        string line = JsonSerializer.Serialize(Row("safety", new { primary = failure, secondary, detail }));
+        string line = JsonSerializer.Serialize(Row("safety", new { session = Id, primary = failure, secondary, detail }, run));
         try { File.AppendAllText(Path.Combine(folder, "safety.jsonl"), line + "\n"); }
         catch (Exception)
         {
@@ -191,7 +191,7 @@ internal sealed class MidiSession
             duration_us = Now - begin, primary = failure, secondary, delivery = "unverified" };
         rows.Add(Row("safety", result));
         foreach (var row in rows) if (!Append(row)) break;
-        if (journalBroken) Backup(result);
+        if (journalBroken) Backup(result, interrupted);
         if (failure != null && interrupted?.Hash != null) playback = "failed";
     }
 
