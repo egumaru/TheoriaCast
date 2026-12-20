@@ -2,6 +2,7 @@
   <PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <InternalsVisibleTo Include="TheoriaCast.Music.Tests" />
     <ProjectReference Include="../TheoriaCast.Music/TheoriaCast.Music.csproj" />
     <PackageReference Include="AIKernel.Abstractions" Version="[0.4.1]" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="10.8.3" />

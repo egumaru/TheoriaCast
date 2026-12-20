@@ -45,10 +45,31 @@ Disabled by default. Configure Music:Midi:Enabled and Music:Midi:Ports (an array
 
 - loopback — a managed test receiver. No equipment is contacted.
 - alsa — Linux x64 ALSA sequencer output to a configured writable virtual or hardware client:port. Recheck the numeric destination before connecting. Use a dedicated endpoint.
-- qemu — Linux Unix-domain stream to the listening QEMU serial chardev. Target is an absolute local socket path. The receiver must expect raw MIDI bytes. Do not configure a network adapter. This is a byte bridge, not emulation of proprietary handshake or baud protocols.
+- qemu — Linux Unix-domain stream to the listening QEMU serial chardev. Target is an absolute local socket path. The receiver must expect raw MIDI bytes. Do not configure a network adapter. This is a byte bridge, not emulation of proprietary handshake protocols.
+
+Transport timing note (0.1.0 verification). A burst accepted by the socket overran the test UART. Only the qemu backend will pace writes in groups of at most three bytes with at least a millisecond for each group, including the final group. Use a receiver set for 38,400 baud or higher, 8N1, no flow control. This changes time spent sending dense passages, large SysEx and safety messages. The schema, message order, absolute deadlines and log format stay unchanged. A message in flight completes before stop can take effect. Check receiver captures independently.
 
 The port factory creates one output with check, write and dispose operations. Backends must report short writes, backpressure and disconnects. A future native Windows port can implement the same boundary. Success means the receiver accepted the loopback bytes, ALSA accepted the event, or the local socket accepted the entire frame. MIDI and a raw serial stream provide no proof of sound production. Validate guest receipt and WAV separately.
 
 Each open creates a private session directory below the Music data directory under `midi`. Append ordered JSON Lines with UTC, elapsed microseconds, configured destination, sequence, original SMF SHA-256, tick, target time, actual dispatch time, hex bytes, write intent and transport receipt or failure. An unmatched intent is indeterminate. The exact SMF is retained for replay. Keep records local and restrict access to the service account. Do not publish logs or connection settings.
 
 Changes to this contract require an impact assessment for tool schemas, clients, saved records, timing and transports before implementation.
+
+## ホスト設定と再検証
+
+この機能は開発版でのみ試験する。既存のAPIと同じ認証を使用する。音源を共有する信頼済みの利用者に限定し、作業ごとに閉じる。セッションを失った場合に他人のセッションを強制取得する操作はない。サーバー終了時に停止とクローズを試みる。
+
+1. [音のアトリエの手順](../../src/TheoriaCast.Music/README.md)でまず loopback を確認する。複数の候補を登録する場合、APIホストの Music:Midi:Ports 配列に一意な Id と Transport の組を加える。設定変更は起動時に反映する。送信先を変える場合は、現在のセッションを閉じ、一覧から選び直す。
+2. ALSA では libasound.so.2 とシーケンサーへのアクセス権が必要。受信用の仮想ポートまたは実機を用意し、ホストで `aconnect -o` から接続先を確認する。Transport は `alsa`、Target は数字の `client:port`。ポート番号が変わる機器では起動ごとに確認する。送信元ポートは open から close まで保持する。実機にテスト用のSysExを無断で流さない。
+3. シリアルは QEMU 側で `-chardev socket,id=midi,path=<private-socket>,server=on,wait=off -serial chardev:midi` に相当する専用の片方向受信口を用意する。Transport は `qemu`、Target はそのソケットの絶対パス。ゲスト側にNICは不要。ホストで作成したALSAポートを経由する必要はなく、同じMCP操作でシリアルを直接選べる。送信先の設定ファイルやログを配布物に入れない。
+4. ステータスが faulted なら error とログを確認し、close 後に接続先を点検する。intent に対応する receipt がなければ再送可否を人が判断する。受信側で発音が残った場合は音源側でも停止を確認する。
+
+### Probe for an isolated receiver
+
+Build the Music solution in Release. Run the Music test executable with `--midi-check` for the managed loopback, interrupted playback and injected errors. On Linux this also exercises a disconnected Unix socket. Run `python src/TheoriaCast.Music/checks/midi_check.py <API-DLL> <Atelier-DLL>` with the built assemblies to verify opt-in discovery and all ten operations over MCP.
+
+On Linux x64 with ALSA development headers, compile [midi_capture.c](../../tests/TheoriaCast.Music.Tests/midi_capture.c) using `cc midi_capture.c -o midi-capture -lasound`. Run it in an empty private directory, note the printed destination, then run the test executable with `--midi-probe alsa <client:port> <new-directory>`. Use only the dedicated test receiver. For the serial test use `--midi-probe qemu <private-socket> <new-directory>` with a raw UART capture in a disposable guest. Compare the capture byte for byte with `expected.bin`. The probe includes a device reset, a long SysEx and the automatic panic on close. It must never target a working instrument.
+
+In the session's events.jsonl, match intent and receipt by sequence. For SMF events compute dispatch lateness as actual_us minus due_us. Compute interval jitter as the absolute difference of adjacent latenesses within each run. The capture file ticks contains CLOCK_MONOTONIC microseconds on the same Linux host as the ALSA sender. Subtract origin_us from the open record and dispatch_us from each receipt to obtain receive latency. These figures exclude synthesizer and audio buffering.
+
+References: [ALSA MIDI event codec](https://www.alsa-project.org/alsa-doc/alsa-lib/group___m_i_d_i___event.html), [ALSA sequencer events](https://www.alsa-project.org/alsa-doc/alsa-lib/seq__event_8h_source.html), [QEMU character devices](https://www.qemu.org/docs/master/system/invocation.html).

@@ -25,6 +25,18 @@ static byte[] Audio()
     return buffer.ToArray();
 }
 
+if (args is ["--midi-check"])
+{
+    var temp = Directory.CreateTempSubdirectory("theoria-midi-test-");
+    try { await MidiChecks.Check(temp.FullName); }
+    finally { temp.Delete(true); }
+    return;
+}
+if (args is ["--midi-probe", var transport, var destination, var storage])
+{
+    await MidiChecks.Probe(transport, destination, storage);
+    return;
+}
 if (args is ["--calibrate-vocals",var observations,var report])
 {
     VocalDiagnosisChecks.Calibrate(observations,report);
@@ -33,6 +45,7 @@ if (args is ["--calibrate-vocals",var observations,var report])
 var root=Directory.CreateTempSubdirectory("theoria-store-test-");
 try
 {
+    await MidiChecks.Check(Path.Combine(root.FullName,"midi"));
     await RemasterChecks.Check(Path.Combine(root.FullName,"remaster"));
     await ProjectMixChecks.Check(Path.Combine(root.FullName,"dtm"));
     var types=new[]{"generate_bgm","edit","mix"};

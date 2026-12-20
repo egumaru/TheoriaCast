@@ -96,6 +96,17 @@ API に同居させるワーカーは `--node-config` で明示します。別�
 
 スクリーンショット付きの操作ガイドは、起動した Atelier の「使い方」からオフラインでも開けます。
 
+## 仮想MIDIポート（開発版のオプション機能）
+
+曲棚のAPIを動かすホストから、MCPでMIDIイベントやSMFを送れます。仮想MIDI Provider 0.1.0 は既定では無効です。初回は機器に接続しないループバックで確認してください。
+
+1. 試験用APIの起動引数に `--Music:Midi:Enabled true --Music:Midi:Ports:0:Id check --Music:Midi:Ports:0:Transport loopback` を加えます。Atelier でそのAPIを選び、MCPを再接続します。
+2. `midi_list_ports` で一覧を取得し、`midi_open` に `{"port":"check","transport":"loopback"}` を渡します。以後は返された `session` を使用します。
+3. `midi_send` に `{"session":"SESSION","events":[{"type":"note_on","channel":1,"note":60,"velocity":80},{"type":"note_off","channel":1,"note":60,"velocity":0}]}` を渡し、`sent` が2になることを確認します。これは送受信試験なので発音しません。
+4. 曲を流すには `midi_play_smf` に `session` とSMF全体をBase64にした `smf_base64` を渡します。`midi_status` で `ok` と `playback` が `completed` になったことを確認します。中断は `midi_stop`、緊急消音は `midi_panic`、最後は必ず `midi_close` です。
+
+Linux x64のALSAとQEMUシリアルはホスト側で送信先を設定します。実機に送る前に接続先とSysExの仕様を確認してください。ポートが受け付けた件数と、音源側の発音・WAVの回収は別に確認します。失敗した送信を自動で繰り返さず、セッションログで最後の受領記録を確認してください。[操作仕様・接続と試験の手順](../../docs/music/virtual-midi.md)
+
 ## API と Codex・Claude Code
 
 Atelier の MCP 接続先は `http://localhost:39395/mcp`。Codex では `codex mcp add theoriacast-music --url http://localhost:39395/mcp` で登録します。配布物の `skills/theoriacast-music` を作業プロジェクトの `.agents/skills/` に配置すると、作曲・編集の手順を呼び出せます。Claude Code では同じスキル一式をプロジェクトの `.claude/skills/` に置き、そこで `claude mcp add --transport http theoriacast-music http://localhost:39395/mcp` を実行します。[相談から歌詞の提案を受け取る](https://theoriacast.online/guide/#assistants)手順は両方で共通です。直接 API を使う場合は接続記述子の URL と利用トークンを使います。

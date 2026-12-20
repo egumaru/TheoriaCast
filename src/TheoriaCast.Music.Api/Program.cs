@@ -5,6 +5,7 @@ using AIKernel.Providers.Distributed;
 using TheoriaCast.Music;
 using TheoriaCast.Music.Api;
 using TheoriaCast.Music.Mcp;
+using TheoriaCast.Music.Mcp.Midi;
 
 if (args.FirstOrDefault() == "remaster")
 {
@@ -85,6 +86,11 @@ builder.Services.AddHostedService<ShelfVerifier>();
 builder.Services.AddSingleton<IMusicLibrary>(sp => sp.GetRequiredService<MusicStore>());
 builder.Services.AddSingleton<IApiEndpointProvider, MusicEndpoints>();
 builder.Services.AddSingleton<IMcpToolProvider, MusicTools>();
+if (config.GetValue("Music:Midi:Enabled", false))
+{
+    var ports = config.GetSection("Music:Midi:Ports").Get<MidiPort[]>() ?? [];
+    builder.Services.AddSingleton<IMcpToolProvider>(_ => new MidiProvider(data, ports));
+}
 builder.Services.AddDistributedApplicationProvider(options);
 using var host = builder.Build();
 await host.StartAsync();
