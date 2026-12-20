@@ -20,7 +20,9 @@ def check(api, atelier, dotnet, enabled):
                    "--connection-file", str(descriptor), "--server-name", "MIDI test"]
         if enabled:
             options += ["--Music:Midi:Enabled", "true", "--Music:Midi:Ports:0:Id", "check",
-                        "--Music:Midi:Ports:0:Transport", "loopback"]
+                        "--Music:Midi:Ports:0:Transport", "loopback",
+                        "--Music:Midi:Ports:1:Id", "unused", "--Music:Midi:Ports:1:Transport", "alsa",
+                        "--Music:Midi:Ports:1:Physical", "true", "--Music:Midi:Ports:1:BytesPerSecond", "1800"]
         server = stack.enter_context(service(dotnet, api, options, folder))
         wait_for(descriptor.exists, server)
         with socket.socket() as sock:
@@ -59,7 +61,9 @@ def check(api, atelier, dotnet, enabled):
             print("PASS: MIDI is opt-in")
             return
         ports = call("midi_list_ports")
-        assert ports["version"] == "0.1.0" and ports["ports"] == [{"port": "check", "transport": "loopback"}]
+        assert ports["version"] == "0.1.1" and ports["ports"] == [
+            {"port": "check", "transport": "loopback"},
+            {"port": "experimental-unverified:unused", "transport": "alsa"}]
         session = call("midi_open", **ports["ports"][0])["session"]
         result = call("midi_send", session=session, events=[dict(type="note_on", channel=1, note=60, velocity=80)])
         assert result["ok"] and result["sent"] == 1

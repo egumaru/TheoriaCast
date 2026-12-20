@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Net.Sockets;
 using System.Text.Json;
@@ -147,7 +148,8 @@ internal static class MidiChecks
             await Call(api, "send", new { session, events = Batch }, "faulted");
             await Call(api, "close", new { session }, "transport_failed");
             var log = Journal(storage, session);
-            Require(output.Closed && log.Count(r => r.GetProperty("kind").GetString() == "intent") == 2 &&
+            Require(output.Closed && log.Count(r => r.GetProperty("kind").GetString() == "intent" &&
+                r.GetProperty("detail").GetProperty("source").GetString() is "direct" or "smf") == 2 &&
                 log.Count(r => r.GetProperty("kind").GetString() == "receipt") == 1, "partial journal");
         }
         string blocked = Path.Combine(storage, "not-a-directory");
@@ -170,11 +172,180 @@ internal static class MidiChecks
         Console.WriteLine("PASS MIDI missing and disconnected Unix socket");
     }
 
+    private sealed class FaultJournal : StringWriter
+    {
+        public bool Broken;
+        public override void WriteLine(string? value)
+        {
+            if (Broken) throw new IOException("Injected journal failure.");
+            base.WriteLine(value);
+        }
+    }
+
+    private sealed class Capture : IMidiOutput
+    {
+        public readonly List<string> Frames = [];
+        public readonly TaskCompletionSource First = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Action? OnWrite;
+        public int FragmentSize => 3;
+        public bool Slow;
+        public int ReleasedAt = -1;
+
+        public void Write(byte[] bytes)
+        {
+            Require(ReleasedAt < 0, "write after release");
+            OnWrite?.Invoke();
+            Frames.Add(Convert.ToHexString(bytes));
+            First.TrySetResult();
+            if (Slow)
+            {
+                // Sleep(1) can take an entire 15.6 ms clock tick on Windows.
+                long from = Stopwatch.GetTimestamp();
+                while (Stopwatch.GetElapsedTime(from).TotalMilliseconds < 1) Thread.SpinWait(64);
+            }
+        }
+        public void Check() { }
+        public void Dispose() => ReleasedAt = Frames.Count;
+    }
+
+    private static async Task EmergencyChecks(string storage)
+    {
+        foreach (bool transportFirst in new[] { false, true })
+        {
+            var wire = new Capture();
+            var journal = new FaultJournal();
+            using var api = new MidiProvider(storage, [new("sink", "loopback")], _ => wire, _ => journal);
+            var opened = await Call(api, "open", new { port = "sink", transport = "loopback" });
+            string session = opened.GetProperty("session").GetString()!;
+            await Call(api, "send", new { session, events = new[] { Batch[2] } });
+            Require(wire.Frames.Single() == "913C58", "sounding note");
+            if (transportFirst)
+                wire.OnWrite = () =>
+                {
+                    wire.OnWrite = null;
+                    journal.Broken = true;
+                    throw new IOException("Primary transport fault.");
+                };
+            else journal.Broken = true;
+
+            string primary = transportFirst ? "transport_failed" : "journal_failed";
+            await Call(api, "send", new { session, events = Batch }, primary);
+            await Call(api, "status", new { session }, primary);
+            Require(wire.Frames.Skip(1).SequenceEqual(Silence()), "emergency independent of log");
+            string backup = Path.Combine(storage, "midi", session, "safety.jsonl");
+            var detail = JsonSerializer.Deserialize<JsonElement>(File.ReadLines(backup).Single()).GetProperty("detail");
+            var result = detail.GetProperty("detail");
+            Require(detail.GetProperty("primary").GetProperty("code").GetString() == primary &&
+                result.GetProperty("attempted").GetInt32() == 48 && result.GetProperty("accepted").GetInt32() == 48 &&
+                !result.GetProperty("expired").GetBoolean(), "recorded safety attempt");
+            if (transportFirst)
+                Require(detail.GetProperty("secondary").GetProperty("code").GetString() == "journal_failed", "secondary failure");
+            await Call(api, "close", new { session }, primary);
+            Require(wire.ReleasedAt == 97 && wire.Frames.Skip(49).SequenceEqual(Silence()), "panic before release");
+            Console.WriteLine($"PASS MIDI {primary}: safety 48/48, close 48/48, fallback journal, dual={transportFirst}");
+        }
+    }
+
+    private static async Task MaxBatch(string storage)
+    {
+        var wire = new Capture { Slow = true };
+        using var api = new MidiProvider(storage, [new("sink", "qemu")], _ => wire);
+        var opened = await Call(api, "open", new { port = "sink", transport = "qemu" });
+        string session = opened.GetProperty("session").GetString()!;
+        var item = new { type = "sysex", hex = "F07D" + new string('0', 4093 * 2) + "F7" };
+        var events = Enumerable.Repeat(item, 256).ToArray();
+        var sender = Task.Run(() => Call(api, "send", new { session, events }, "busy"));
+        await wire.First.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var timer = Stopwatch.StartNew();
+        var status = await Call(api, "status", new { session });
+        var query = timer.Elapsed;
+        Require(status.GetProperty("state").GetString() == "playing" && !sender.IsCompleted, "status during batch");
+        timer.Restart();
+        await Call(api, "stop", new { session });
+        var stop = timer.Elapsed;
+        await sender.WaitAsync(TimeSpan.FromSeconds(2));
+        Require(query.TotalSeconds < 1 && stop.TotalSeconds < 1, "batch control latency");
+        Require(wire.Frames[0] == "F07D00" && wire.Frames.TakeLast(49).SequenceEqual(new[] { "F7" }.Concat(Silence())),
+            "F7 before panic, no stale writes");
+        Console.WriteLine($"PASS MIDI 256 x 4096 bytes: status {query.TotalMilliseconds:F3} ms, stop {stop.TotalMilliseconds:F3} ms, F7 then panic");
+        wire.Slow = false;
+        await Call(api, "close", new { session });
+    }
+
+    private static async Task SerialInterruption(string storage)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var path = Path.Combine(storage, "cancel.sock");
+        using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        listener.Bind(new UnixDomainSocketEndPoint(path));
+        listener.Listen(1);
+        using var api = new MidiProvider(storage, [new("uart", "qemu", path)]);
+        var opened = await Call(api, "open", new { port = "uart", transport = "qemu" });
+        string session = opened.GetProperty("session").GetString()!;
+        using var peer = await listener.AcceptAsync();
+        using var input = new NetworkStream(peer);
+        using var capture = new MemoryStream();
+        var item = new { type = "sysex", hex = "F07D" + new string('0', 4093 * 2) + "F7" };
+        var sending = Call(api, "send", new { session, events = Enumerable.Repeat(item, 256).ToArray() }, "busy");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var first = new byte[3];
+        await input.ReadExactlyAsync(first, timeout.Token);
+        var receive = input.CopyToAsync(capture, timeout.Token);
+        var timer = Stopwatch.StartNew();
+        await Call(api, "status", new { session });
+        var query = timer.Elapsed;
+        timer.Restart();
+        await Call(api, "stop", new { session });
+        var stop = timer.Elapsed;
+        await sending.WaitAsync(timeout.Token);
+        await Call(api, "close", new { session });
+        await receive;
+        string hex = Convert.ToHexString(capture.ToArray());
+        string panic = string.Concat(Silence());
+        Require(query.TotalSeconds < 1 && stop.TotalSeconds < 1 && Convert.ToHexString(first) == "F07D00" &&
+            hex.TrimStart('0') == "F7" + panic + panic, "serial cancellation and release");
+        Console.WriteLine($"PASS MIDI Unix 1 MiB: status {query.TotalMilliseconds:F3} ms, stop {stop.TotalMilliseconds:F3} ms, F7 and 96 CC received");
+    }
+
+    private static async Task PhysicalPolicy(string storage)
+    {
+        var wire = new Capture();
+        var port = new MidiPort("sink", "alsa") { Physical = true, BytesPerSecond = 1000 };
+        using var api = new MidiProvider(storage, [port], _ => wire);
+        var listing = await Call(api, "list_ports", new { });
+        var dest = listing.GetProperty("ports")[0];
+        const string alias = "experimental-unverified:sink";
+        Require(dest.GetProperty("port").GetString() == alias, "physical warning");
+        await Call(api, "open", new { port = "sink", transport = "alsa" }, "unknown_port");
+        string session = (await Call(api, "open", dest)).GetProperty("session").GetString()!;
+        Require((await Call(api, "status", new { session })).GetProperty("port").GetString() == alias, "physical status");
+        var timer = Stopwatch.StartNew();
+        await Call(api, "send", new { session, events = Enumerable.Repeat(Batch[5], 10).ToArray() });
+        Require(timer.ElapsedMilliseconds >= 90 && wire.Frames.Count == 30, "paced 90 bytes in 3-byte chunks");
+        await Call(api, "close", new { session });
+        var receipts = Journal(storage, session).Where(r => r.GetProperty("kind").GetString() == "receipt").ToArray();
+        Require(receipts.Length == 58 && receipts.All(r =>
+            r.GetProperty("detail").GetProperty("acceptance").GetString() == "alsa_enqueue_only" &&
+            r.GetProperty("detail").GetProperty("delivery").GetString() == "unverified"), "no delivery claim");
+        Console.WriteLine("PASS MIDI simulated physical policy: listing, status, rate, receipts");
+    }
+
     public static async Task Check(string storage)
     {
         await Probe("loopback", null, storage);
         await Faults(storage);
+        await EmergencyChecks(storage);
+        await MaxBatch(storage);
+        await SerialInterruption(storage);
+        await PhysicalPolicy(storage);
         using var p = new MidiProvider(storage, [new("mock", "loopback"), new("bad", "alsa", "not-a-port")]);
+        foreach (string malformed in new[] { """{"port":"\uD800","transport":"alsa"}""",
+            """{"\uDC00":"mock","transport":"alsa"}""" })
+        {
+            using var doc = JsonDocument.Parse(malformed);
+            var response = await p.CallAsync("midi_open", doc.RootElement, Client, default);
+            Require(response.GetProperty("error").GetProperty("code").GetString() == "invalid_input", "malformed string");
+        }
         await Call(p, "open", new { port = "mock", transport = "qemu" }, "unknown_port");
         await Call(p, "open", new { port = "bad", transport = "alsa" }, "open_failed");
         var args = new { port = "mock", transport = "loopback" };
@@ -200,12 +371,26 @@ internal static class MidiChecks
         await Task.Delay(80);
         Require((await Call(p, "status", new { session })).GetProperty("sent").GetInt32() ==
             stopped.GetProperty("sent").GetInt32(), "no writes after stop");
+        await Call(p, "play_smf", play);
+        await Call(p, "stop", new { session });
+        await Call(p, "send", new { session, events = Batch });
         foreach (string mode in new[] { "gm", "gs", "xg" }) await Call(p, "reset", new { session, mode });
         await Call(p, "panic", new { session });
         await Call(p, "all_notes_off", new { session });
         await Call(p, "close", new { session });
         await Call(p, "send", new { session, events = Batch }, "invalid_session");
-        string[] reset = Journal(storage, session).Where(r => r.GetProperty("kind").GetString() == "intent" &&
+        var journal = Journal(storage, session);
+        var ids = journal.Where(r => r.GetProperty("kind").GetString() == "start")
+            .Select(r => r.GetProperty("run_id").GetString()).ToArray();
+        Require(ids.Length == 2 && ids.All(id => Guid.TryParse(id, out _)) && ids[0] != ids[1], "unique SMF runs");
+        foreach (var r in journal.Where(r => r.GetProperty("kind").GetString() == "intent"))
+        {
+            bool smf = r.GetProperty("detail").GetProperty("source").GetString() == "smf";
+            Require((r.GetProperty("smf_sha256").GetString() != null) == smf &&
+                (smf ? ids.Contains(r.GetProperty("run_id").GetString()) : r.GetProperty("run_id").GetString() == null),
+                "message provenance");
+        }
+        string[] reset = journal.Where(r => r.GetProperty("kind").GetString() == "intent" &&
             r.GetProperty("detail").GetProperty("source").GetString() == "reset")
             .Select(r => r.GetProperty("detail").GetProperty("hex").GetString()!).ToArray();
         Require(reset.SequenceEqual(["F07E7F0901F7", "F04110421240007F0041F7", "F043104C00007E00F7"]), "reset bytes");

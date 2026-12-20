@@ -2,12 +2,21 @@ using System.Net.Sockets;
 
 namespace TheoriaCast.Music.Mcp.Midi;
 
-public sealed record MidiPort(string Id, string Transport, string? Target = null);
+public sealed record MidiPort(string Id, string Transport, string? Target = null)
+{
+    public bool Physical { get; init; }
+    public int BytesPerSecond { get; init; } = 2000;
+    internal const string Warning = "experimental-unverified:";
+    internal string Alias => Physical ? Warning + Id : Id;
+}
 
 internal interface IMidiOutput : IDisposable
 {
     void Check();
     void Write(byte[] bytes);
+    // Zero means an atomic transport message. A paced transport accepts
+    // SysEx fragments, including an isolated F7 on interruption.
+    int FragmentSize => 0;
 }
 
 internal static class MidiPorts
@@ -15,7 +24,7 @@ internal static class MidiPorts
     public static IMidiOutput Open(MidiPort port) => port.Transport switch
     {
         "loopback" when port.Target is null => new Loopback(),
-        "alsa" when OperatingSystem.IsLinux() && port.Target is not null => new AlsaPort(port.Target),
+        "alsa" when OperatingSystem.IsLinux() && port.Target is not null => new AlsaPort(port.Target, port.Physical),
         "qemu" when OperatingSystem.IsLinux() && Path.IsPathFullyQualified(port.Target ?? "") =>
             new SerialBridge(port.Target!),
         _ => throw new IOException("Unsupported MIDI transport or invalid target.")
@@ -42,6 +51,7 @@ internal static class MidiPorts
 
     private sealed class SerialBridge : IMidiOutput
     {
+        public int FragmentSize => 3;
         private readonly Socket stream = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         public SerialBridge(string path)
         {

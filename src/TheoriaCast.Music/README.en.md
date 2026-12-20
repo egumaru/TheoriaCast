@@ -95,13 +95,13 @@ The illustrated user guide is also available offline from **User guide** in Atel
 
 ## Virtual MIDI ports (optional development feature)
 
-Virtual MIDI Provider 0.1.0 sends events and SMF data from the Music API host. It is disabled by default. Start a test API with `--Music:Midi:Enabled true --Music:Midi:Ports:0:Id check --Music:Midi:Ports:0:Transport loopback` added to its usual options. Select it in Atelier and reconnect MCP.
+Virtual MIDI Provider 0.1.1 sends events and SMF data from the Music API host. It is disabled by default. Start a test API with `--Music:Midi:Enabled true --Music:Midi:Ports:0:Id check --Music:Midi:Ports:0:Transport loopback` added to its usual options. Select it in Atelier and reconnect MCP.
 
 1. Call `midi_list_ports`, then `midi_open` with `{"port":"check","transport":"loopback"}`. Keep the returned session private.
 2. Call `midi_send` with `{"session":"SESSION","events":[{"type":"note_on","channel":1,"note":60,"velocity":80},{"type":"note_off","channel":1,"note":60,"velocity":0}]}`. Check for two sent events. Loopback makes no sound.
 3. Pass the complete base64 file as `smf_base64` with the session to `midi_play_smf`. Poll `midi_status` until `ok` is true and playback is completed. Use `midi_stop` to interrupt, `midi_panic` to silence, and always call `midi_close`.
 
-Configure ALSA or a QEMU serial target on the Linux x64 host. Verify the recipient and compatible SysEx commands before using equipment. Check the journal before retrying after a failure. Confirm sound and capture separately. [Interface, transports and verification](../../docs/music/virtual-midi.md)
+Configure destinations on the Linux x64 host. Receiver checks in 0.1.x cover virtual ALSA and QEMU serial only. Physical ALSA is experimental and unverified. Set `Physical=true` on the host. List and status show the `experimental-unverified:` prefix. The default rate is 2,000 bytes per second. Transport acceptance provides no proof of delivery or sound. Check the journal and receiver before any retry. [Interface, transports and verification](../../docs/music/virtual-midi.md)
 
 ## API, Codex and Claude Code
 

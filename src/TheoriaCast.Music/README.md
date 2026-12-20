@@ -98,14 +98,14 @@ API に同居させるワーカーは `--node-config` で明示します。別�
 
 ## 仮想MIDIポート（開発版のオプション機能）
 
-曲棚のAPIを動かすホストから、MCPでMIDIイベントやSMFを送れます。仮想MIDI Provider 0.1.0 は既定では無効です。初回は機器に接続しないループバックで確認してください。
+曲棚のAPIを動かすホストから、MCPでMIDIイベントやSMFを送れます。仮想MIDI Provider 0.1.1 は既定では無効です。初回は機器に接続しないループバックで確認してください。
 
 1. 試験用APIの起動引数に `--Music:Midi:Enabled true --Music:Midi:Ports:0:Id check --Music:Midi:Ports:0:Transport loopback` を加えます。Atelier でそのAPIを選び、MCPを再接続します。
 2. `midi_list_ports` で一覧を取得し、`midi_open` に `{"port":"check","transport":"loopback"}` を渡します。以後は返された `session` を使用します。
 3. `midi_send` に `{"session":"SESSION","events":[{"type":"note_on","channel":1,"note":60,"velocity":80},{"type":"note_off","channel":1,"note":60,"velocity":0}]}` を渡し、`sent` が2になることを確認します。これは送受信試験なので発音しません。
 4. 曲を流すには `midi_play_smf` に `session` とSMF全体をBase64にした `smf_base64` を渡します。`midi_status` で `ok` と `playback` が `completed` になったことを確認します。中断は `midi_stop`、緊急消音は `midi_panic`、最後は必ず `midi_close` です。
 
-Linux x64のALSAとQEMUシリアルはホスト側で送信先を設定します。実機に送る前に接続先とSysExの仕様を確認してください。ポートが受け付けた件数と、音源側の発音・WAVの回収は別に確認します。失敗した送信を自動で繰り返さず、セッションログで最後の受領記録を確認してください。[操作仕様・接続と試験の手順](../../docs/music/virtual-midi.md)
+Linux x64のホストで送信先を設定します。0.1.xで受信を照合した範囲はALSA仮想ポートとQEMUシリアルです。物理ALSAは実験的・未検証です。ホストで `Physical=true` を指定すると、一覧と状態のポート名に `experimental-unverified:` が付きます。送信の既定は毎秒2,000バイトです。受け付けた件数から機器への到達や発音は判断できません。失敗時は自動で送り直さず、送信記録と受信側を確認してください。[操作仕様・接続と試験の手順](../../docs/music/virtual-midi.md)
 
 ## API と Codex・Claude Code
 

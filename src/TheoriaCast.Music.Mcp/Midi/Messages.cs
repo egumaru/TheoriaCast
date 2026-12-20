@@ -8,14 +8,24 @@ internal static class Messages
     {
         if (obj.ValueKind != JsonValueKind.Object) throw new FormatException();
         var required = new HashSet<string>(fields, StringComparer.Ordinal);
-        foreach (var field in obj.EnumerateObject())
-            if (!required.Remove(field.Name)) throw new FormatException();
+        try
+        {
+            foreach (var field in obj.EnumerateObject())
+                if (!required.Remove(field.Name)) throw new FormatException();
+        }
+        catch (InvalidOperationException ex) { throw new FormatException("Invalid JSON field.", ex); }
         if (required.Count != 0) throw new FormatException();
     }
 
-    public static string Text(JsonElement obj, string name) =>
-        obj.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()! : throw new FormatException();
+    public static string Text(JsonElement obj, string name)
+    {
+        try
+        {
+            return obj.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString()! : throw new FormatException();
+        }
+        catch (InvalidOperationException ex) { throw new FormatException("Invalid JSON string.", ex); }
+    }
 
     public static byte[][] Batch(JsonElement events)
     {

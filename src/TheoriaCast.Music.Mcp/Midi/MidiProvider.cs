@@ -6,25 +6,30 @@ namespace TheoriaCast.Music.Mcp.Midi;
 
 public sealed class MidiProvider : IMcpToolProvider, IDisposable
 {
-    public const string Version = "0.1.0";
+    public const string Version = "0.1.1";
     private readonly object gate = new();
     private readonly Dictionary<string, MidiPort> ports;
     private readonly string directory;
     private readonly Func<MidiPort, IMidiOutput> factory;
+    private readonly Func<string, TextWriter>? journalFactory;
     private MidiSession? current;
     private bool disposed;
 
     public MidiProvider(string dataDirectory, IEnumerable<MidiPort> ports)
         : this(dataDirectory, ports, MidiPorts.Open) { }
 
-    internal MidiProvider(string dataDirectory, IEnumerable<MidiPort> ports, Func<MidiPort, IMidiOutput> factory)
+    internal MidiProvider(string dataDirectory, IEnumerable<MidiPort> ports, Func<MidiPort, IMidiOutput> factory,
+        Func<string, TextWriter>? journalFactory = null)
     {
         directory = Path.Combine(dataDirectory, "midi");
-        this.ports = ports.ToDictionary(p => p.Id, StringComparer.Ordinal);
+        this.ports = ports.ToDictionary(p => p.Alias, StringComparer.Ordinal);
         if (this.ports.Count == 0 || this.ports.Values.Any(p => string.IsNullOrWhiteSpace(p.Id) ||
+            p.Id.StartsWith(MidiPort.Warning, StringComparison.Ordinal) ||
+            (p.Physical && (p.Transport != "alsa" || p.BytesPerSecond is < 1000 or > 3125)) ||
             p.Transport is not ("loopback" or "alsa" or "qemu")))
             throw new ArgumentException("Configure MIDI aliases and transports.");
         this.factory = factory;
+        this.journalFactory = journalFactory;
     }
 
     private static readonly object StringField = new { type = "string" };
@@ -56,12 +61,12 @@ public sealed class MidiProvider : IMcpToolProvider, IDisposable
     private sealed record Tool(string Name, string Description, params string[] Args);
     private static readonly Dictionary<string, Tool> Operations = new Tool[]
     {
-        new("midi_list_ports", "List configured virtual MIDI 0.1.0 destinations. Only opening verifies availability."),
+        new("midi_list_ports", "List virtual MIDI 0.1.1 destinations. Physical ALSA aliases are experimental-unverified. Only opening verifies availability."),
         new("midi_open", "Open one exact listed alias and transport. Keep the returned session private.", "port", "transport"),
         new("midi_send", "Send an ordered batch while idle. 1-based channels. SysEx hex includes F0 and F7. Never retry an uncertain write.", "session", "events"),
         new("midi_play_smf", "Start one complete base64 SMF type 0/1 PPQN. Poll midi_status until completed or failed.", "session", "smf_base64"),
         new("midi_status", "Check the current connection, sent message count, SMF and asynchronous errors.", "session"),
-        new("midi_stop", "Stop an active SMF and silence the destination.", "session"),
+        new("midi_stop", "Interrupt an active SMF or direct batch and attempt to silence the destination.", "session"),
         new("midi_all_notes_off", "Send CC123 to all channels without stopping playback.", "session"),
         new("midi_panic", "Interrupt playback and release sustain, sound and notes on all channels.", "session"),
         new("midi_reset", "Panic then reset the entire destination. Confirm equipment compatibility first.", "session", "mode"),
@@ -80,42 +85,52 @@ public sealed class MidiProvider : IMcpToolProvider, IDisposable
         t.Name, t.Description, JsonSerializer.SerializeToElement(Schema(t.Args.ToDictionary(a => a, Property))),
         t.Name, "client"));
 
-    public ValueTask<JsonElement> CallAsync(string operationId, JsonElement input, RequestIdentity caller, CancellationToken ct)
+    public async ValueTask<JsonElement> CallAsync(string operationId, JsonElement input, RequestIdentity caller, CancellationToken ct)
     {
-        lock (gate)
+        object result;
+        try
         {
             ct.ThrowIfCancellationRequested();
-            ObjectDisposedException.ThrowIf(disposed, this);
-            object result;
-            try { result = Dispatch(operationId, input); }
-            catch (FormatException) { result = Error("invalid_input", "Check field names, types and MIDI ranges."); }
-            return ValueTask.FromResult(JsonSerializer.SerializeToElement(result));
+            if (!Operations.TryGetValue(operationId, out var tool)) throw new FormatException();
+            Messages.Fields(input, tool.Args);
+            MidiSession session;
+            lock (gate)
+            {
+                ObjectDisposedException.ThrowIf(disposed, this);
+                if (operationId is "midi_open" or "midi_list_ports")
+                    return JsonSerializer.SerializeToElement(Dispatch(operationId, input));
+                if (current == null || Messages.Text(input, "session") != current.Id ||
+                    (current.Closed && operationId != "midi_status"))
+                    return JsonSerializer.SerializeToElement(Error("invalid_session", "No matching active session."));
+                session = current;
+            }
+            // Do not serialize independent MCP requests behind a long direct send.
+            result = operationId == "midi_send"
+                ? await session.SendBatch(Messages.Batch(input.GetProperty("events")), ct).ConfigureAwait(false)
+                : session.Call(operationId, input);
         }
+        catch (FormatException) { result = Error("invalid_input", "Check field names, types and MIDI ranges."); }
+        return JsonSerializer.SerializeToElement(result);
     }
 
     private static object Error(string code, string message) => new { ok = false, version = Version, error = new { code, message } };
 
     private object Dispatch(string name, JsonElement input)
     {
-        if (!Operations.TryGetValue(name, out var tool)) throw new FormatException();
-        Messages.Fields(input, tool.Args);
         if (name == "midi_list_ports")
-            return new { ok = true, version = Version, ports = ports.Values.Select(p => new { port = p.Id, transport = p.Transport }) };
+            return new { ok = true, version = Version, ports = ports.Values.Select(p => new { port = p.Alias, transport = p.Transport }) };
         if (name == "midi_open")
         {
             if (current is { Closed: false }) return Error("busy", "Close the existing session first.");
             if (!ports.TryGetValue(Messages.Text(input, "port"), out var port) ||
                 port.Transport != Messages.Text(input, "transport"))
                 return Error("unknown_port", "Use an exact port and transport from midi_list_ports.");
-            try { current = new MidiSession(directory, port); }
+            try { current = new MidiSession(directory, port, journalFactory); }
             catch (Exception) { return Error("journal_failed", "Could not create the MIDI journal."); }
             return current.Open(factory);
         }
 
-        if (current == null || Messages.Text(input, "session") != current.Id ||
-            (current.Closed && name != "midi_status"))
-            return Error("invalid_session", "No matching active session.");
-        return current.Call(name, input);
+        throw new FormatException();
     }
 
     public void Dispose()

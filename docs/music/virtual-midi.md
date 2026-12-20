@@ -1,6 +1,8 @@
-# Virtual MIDI Provider 0.1.0 — MCP interface / 仮想MIDIポート仕様
+# Virtual MIDI Provider 0.1.1 — MCP interface / 仮想MIDIポート仕様
 
-This is the normative contract for the optional Music MCP provider. Version 0.1.0 belongs to this provider independently of the Music release. The Music server owns the ports and the clock. The Atelier gateway forwards the same authenticated client operations. No guest network, remote shell, arbitrary file name, socket address or device name is accepted from a tool caller.
+This is the normative contract for the optional Music MCP provider. Version 0.1.1 belongs to this provider independently of the Music release. The Music server owns the ports and the clock. The Atelier gateway forwards the same authenticated client operations. No guest network, remote shell, arbitrary file name, socket address or device name is accepted from a tool caller.
+
+**0.1.x の受信照合済み範囲は ALSA 仮想ポートと QEMU シリアルのみ。** 物理 ALSA は実験的・未検証。ホストで `Physical=true` を設定し、一覧と状態の `port` に表示される `experimental-unverified:` 付きの名前をそのまま使う。物理機器への到達や発音は未確認。QEMU は従来試験で最大約20 msの送信遅れがあり、音の間隔が一時的に詰まることがある。0.1.1 の再試験では40 msを超える遅れも観測した。実行環境によって変動する。
 
 ## Calls
 
@@ -13,8 +15,8 @@ Arguments are a single JSON object. Names are case sensitive. Unknown, duplicate
 | midi_send | session, events | 1–256 ordered events, validated together before the first write. Only while idle. |
 | midi_play_smf | session, smf_base64 | Validate a complete file, persist it under its digest, schedule it once, return immediately. Poll midi_status through completion. |
 | midi_status | session | Snapshot. Includes playback result and last failure even after an asynchronous fault. |
-| midi_stop | session | Interrupt playback and silence all channels. Idle is a no-op. |
-| midi_all_notes_off | session | Send CC123=0 on channels 1–16. Playback can continue. |
+| midi_stop | session | Interrupt playback or a direct batch and attempt to silence all channels. Idle is a no-op. |
+| midi_all_notes_off | session | Send CC123=0 on channels 1–16. Playback can continue. Returns busy during direct sends and fragmented SysEx. |
 | midi_panic | session | Cancel playback, then send CC64=0, CC120=0, CC123=0 on each channel. |
 | midi_reset | session, mode | Interrupt and silence, then send the requested gm, xg or gs reset. |
 | midi_close | session | Stop, silence, close handles and finish the journal. Release even after failure. |
@@ -22,6 +24,16 @@ Arguments are a single JSON object. Names are case sensitive. Unknown, duplicate
 All operations return `{ok, version, ...}`. Successful session calls include `session, port, transport, state, sent, playback, smf_sha256, error`. State is idle, playing, faulted or closed. Playback is none, playing, completed, stopped or failed. Sent is the number of complete messages acknowledged by the transport, including safety messages. A successful start does not certify delivery. Completion waits through the end-of-track tick. Scheduled cleanup on natural completion is the responsibility of the score. Use panic or close to silence remaining notes.
 
 Failure returns `ok:false` and `error:{code,message}`. Codes are invalid_input, unknown_port, invalid_session, busy, open_failed, transport_failed, journal_failed, invalid_smf and faulted. After a write, link or journal fault, stop scheduling, retain the failed state and require close before reuse. A partial write may have reached the receiver. No automatic reconnect, replay, transport substitution or fallback. The MCP protocol can also reject unauthenticated, oversized or malformed requests before dispatch.
+
+### Cancellation and failure handling in 0.1.1
+
+The ten MCP operations, input schemas, result fields and error codes are unchanged. A direct batch in progress uses the existing playing state. Playback and smf_sha256 in a snapshot describe the latest SMF. A batch interrupted by another control returns ok=false with busy and an interruption message. Consult the journal for the individual events. The cumulative sent count includes safety traffic. Invalid JSON string values or property names reaching this provider return invalid_input.
+
+Status and stop can enter between messages and between paced SysEx fragments. The current write finishes first. A transfer that loses ownership cannot resume. Cancellation of a direct request also stops its active transfer. The test target for both controls during a 256-event, 1 MiB batch is below one second.
+
+On failure, stop scheduling immediately. Panic remains available after a fault. Before releasing an open output, always repeat the silence attempt. Each attempt has a shared 400 ms budget. Try F7 first if a SysEx may be incomplete, then CC64, CC120 and CC123 on all 16 channels. Continue past individual errors until the deadline. The deadline limits admission to nonblocking backend writes. It cannot preempt an OS stall. Never assume silence without checking the destination.
+
+Normal messages require an intent before transmission. Emergency messages bypass this dependency and flush buffered observations after the attempt. A safety record contains attempted and accepted counts, F7 requirement, deadline outcome and elapsed time. Keep the first fault in status. If the main journal fails, try a separate safety.jsonl with primary and secondary errors, then standard error if the volume is unavailable. Records are best effort when storage fails.
 
 ## Events
 
@@ -47,11 +59,17 @@ Disabled by default. Configure Music:Midi:Enabled and Music:Midi:Ports (an array
 - alsa — Linux x64 ALSA sequencer output to a configured writable virtual or hardware client:port. Recheck the numeric destination before connecting. Use a dedicated endpoint.
 - qemu — Linux Unix-domain stream to the listening QEMU serial chardev. Target is an absolute local socket path. The receiver must expect raw MIDI bytes. Do not configure a network adapter. This is a byte bridge, not emulation of proprietary handshake protocols.
 
-Transport timing note (0.1.0 verification). A burst accepted by the socket overran the test UART. Only the qemu backend will pace writes in groups of at most three bytes with at least a millisecond for each group, including the final group. Use a receiver set for 38,400 baud or higher, 8N1, no flow control. This changes time spent sending dense passages, large SysEx and safety messages. The schema, message order, absolute deadlines and log format stay unchanged. A message in flight completes before stop can take effect. Check receiver captures independently.
+Only virtual ALSA and the QEMU serial byte stream have independent receiver checks in 0.1.x. Physical ALSA is experimental and unverified. For hardware and kernel-owned endpoints set the host port's `Physical` flag to true. The alias becomes `experimental-unverified:<Id>` in list, open and status. The prefix is reserved. Virtual opens reject hardware flags and non-user clients. Configure any software forwarding to hardware as physical too. The provider cannot detect downstream forwarding.
+
+For physical aliases `BytesPerSecond` defaults to 2000, configurable from 1000 through 3125. Pace each message or SysEx fragment of up to three bytes, including safety traffic. This reduces burst pressure. A receipt with `acceptance=alsa_enqueue_only` and `delivery=unverified` only confirms that ALSA accepted the write. Verify actual delivery separately when equipment tests are authorized.
+
+The QEMU path still uses at most three bytes per group with at least a millisecond per group, including the final one. Use 38,400 baud or higher, 8N1, no flow control. A burst accepted by the socket previously overran the test UART. Dispatch lateness reached 20.327 ms in the 0.1.0 test and exceeded 40 ms in a 0.1.1 run. This known 0.1.x limitation can compress adjacent events in dense passages. These observations give no upper bound. Guest audio latency remains outside this test.
 
 The port factory creates one output with check, write and dispose operations. Backends must report short writes, backpressure and disconnects. A future native Windows port can implement the same boundary. Success means the receiver accepted the loopback bytes, ALSA accepted the event, or the local socket accepted the entire frame. MIDI and a raw serial stream provide no proof of sound production. Validate guest receipt and WAV separately.
 
 Each open creates a private session directory below the Music data directory under `midi`. Append ordered JSON Lines with UTC, elapsed microseconds, configured destination, sequence, original SMF SHA-256, tick, target time, actual dispatch time, hex bytes, write intent and transport receipt or failure. An unmatched intent is indeterminate. The exact SMF is retained for replay. Keep records local and restrict access to the service account. Do not publish logs or connection settings.
+
+From 0.1.1 each accepted SMF playback gets a distinct run_id. Its start, intents, receipts and terminal record carry that ID and smf_sha256. Direct sends, reset bytes and safety messages have null values for both. Sequence numbers count intents, so an interrupted intent can leave a gap among receipts. Earlier journals lack these fields or may carry a stale SMF hash on direct sends.
 
 Changes to this contract require an impact assessment for tool schemas, clients, saved records, timing and transports before implementation.
 
@@ -66,7 +84,7 @@ Changes to this contract require an impact assessment for tool schemas, clients,
 
 ### Probe for an isolated receiver
 
-Build the Music solution in Release. Run the Music test executable with `--midi-check` for the managed loopback, interrupted playback and injected errors. On Linux this also exercises a disconnected Unix socket. Run `python src/TheoriaCast.Music/checks/midi_check.py <API-DLL> <Atelier-DLL>` with the built assemblies to verify opt-in discovery and all ten operations over MCP.
+Build the Music solution in Release. Run the Music test executable with `--midi-check` for loopback, interrupted playback, journal failure after note-on, cascading faults, per-run provenance, malformed strings, simulated physical pacing and maximum-batch controls. Linux also exercises a disconnected Unix socket and captures an interrupted serial transfer including F7 and both panic sequences. Run `python src/TheoriaCast.Music/checks/midi_check.py <API-DLL> <Atelier-DLL>` with the built assemblies to verify opt-in discovery, the experimental alias and all ten operations over MCP.
 
 On Linux x64 with ALSA development headers, compile [midi_capture.c](../../tests/TheoriaCast.Music.Tests/midi_capture.c) using `cc midi_capture.c -o midi-capture -lasound`. Run it in an empty private directory, note the printed destination, then run the test executable with `--midi-probe alsa <client:port> <new-directory>`. Use only the dedicated test receiver. For the serial test use `--midi-probe qemu <private-socket> <new-directory>` with a raw UART capture in a disposable guest. Compare the capture byte for byte with `expected.bin`. The probe includes a device reset, a long SysEx and the automatic panic on close. It must never target a working instrument.
 

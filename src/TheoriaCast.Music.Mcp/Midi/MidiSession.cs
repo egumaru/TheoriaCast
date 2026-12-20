@@ -10,52 +10,96 @@ internal sealed class MidiSession
     private sealed record Failure(string code, string message);
     private static readonly Failure TransportError = new("transport_failed", "Output failed or disconnected. Check receipts before replay.");
     private static readonly Failure LogError = new("journal_failed", "Journal incomplete. Do not assume delivery.");
+    private static readonly Failure Faulted = new("faulted", "Query midi_status for the failure, then close the session.");
+    private static readonly Failure Busy = new("busy", "Stop the current playback or batch first.");
+
+    // The object identity fences late writes, even when the same score is restarted.
+    private sealed class Transfer(string? hash = null) : IDisposable
+    {
+        public readonly string? Hash = hash;
+        public readonly string? RunId = hash == null ? null : Guid.NewGuid().ToString("N");
+        public readonly CancellationTokenSource Stop = new();
+        public void Dispose() => Stop.Dispose();
+    }
+
     private readonly object gate = new();
+    private int controls;
     private readonly MidiPort port;
     private readonly string folder;
-    private readonly StreamWriter log;
+    private readonly TextWriter log;
     private static long MonotonicUs => Stopwatch.GetElapsedTime(0).Ticks / 10;
     private readonly long origin = MonotonicUs;
     private IMidiOutput? output;
-    private CancellationTokenSource? playing;
+    private Transfer? active;
     private string playback = "none";
     private string? digest;
-    private Failure? failure;
-    private long sent;
+    private Failure? failure, secondary;
+    private long sent, sequence;
+    private bool journalBroken, pendingSysEx;
+    private volatile bool closed;
     public string Id { get; } = Guid.NewGuid().ToString("N");
-    public bool Closed { get; private set; }
+    public bool Closed => closed;
     private long Now => MonotonicUs - origin;
 
-    public MidiSession(string root, MidiPort port)
+    public MidiSession(string root, MidiPort port, Func<string, TextWriter>? journalFactory)
     {
         this.port = port;
         folder = Path.Combine(root, Id);
         if (OperatingSystem.IsWindows()) Directory.CreateDirectory(folder);
         else Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        log = new StreamWriter(new FileStream(Path.Combine(folder, "events.jsonl"),
+        string path = Path.Combine(folder, "events.jsonl");
+        log = journalFactory?.Invoke(path) ?? new StreamWriter(new FileStream(path,
             FileMode.CreateNew, FileAccess.Write, FileShare.Read), new UTF8Encoding(false)) { AutoFlush = true };
     }
 
-    private bool Record(string kind, object? detail = null)
+    private object Row(string kind, object? detail = null, Transfer? run = null) => new
     {
-        try
-        {
-            log.WriteLine(JsonSerializer.Serialize(new { kind, utc = DateTimeOffset.UtcNow,
-                elapsed_us = Now, sent, smf_sha256 = digest, detail }));
-            return true;
-        }
+        kind, utc = DateTimeOffset.UtcNow, elapsed_us = Now, sent,
+        run_id = run?.RunId, smf_sha256 = run?.Hash, detail
+    };
+
+    private void Remember(Failure error)
+    {
+        if (failure == null) failure = error;
+        else if (failure != error && (secondary == null || error == LogError)) secondary = error;
+    }
+
+    // No recursion into the emergency path if recording the emergency itself fails.
+    private bool Append(object row)
+    {
+        if (journalBroken) return false;
+        try { log.WriteLine(JsonSerializer.Serialize(row)); return true; }
         catch (Exception)
         {
-            failure = LogError;
-            Abort();
+            journalBroken = true;
+            Remember(LogError);
             return false;
         }
+    }
+
+    private void Backup(object detail)
+    {
+        string line = JsonSerializer.Serialize(Row("safety", new { primary = failure, secondary, detail }));
+        try { File.AppendAllText(Path.Combine(folder, "safety.jsonl"), line + "\n"); }
+        catch (Exception)
+        {
+            // The whole volume may be unavailable. Never send diagnostics on MCP stdout.
+            try { Console.Error.WriteLine(line); } catch (Exception) { }
+        }
+    }
+
+    private bool Record(string kind, object? detail = null, Transfer? run = null)
+    {
+        if (Append(Row(kind, detail, run))) return true;
+        Emergency("failure");
+        return false;
     }
 
     public object Open(Func<MidiPort, IMidiOutput> factory)
     {
         if (Record("open", new { version = MidiProvider.Version, session = Id, origin_us = origin,
-            port = port.Id, transport = port.Transport, target = port.Target }))
+            port = port.Alias, transport = port.Transport, target = port.Target, experimental = port.Physical,
+            bytes_per_second = port.Physical ? (int?)port.BytesPerSecond : null }))
         {
             try
             {
@@ -63,7 +107,7 @@ internal sealed class MidiSession
                 output.Check();
                 if (Record("connected")) return Snapshot();
             }
-            catch (Exception) { Fail(new("open_failed", "Cannot open the configured MIDI destination.")); }
+            catch (Exception) { Remember(new("open_failed", "Cannot open the configured MIDI destination.")); }
         }
         return Close();
     }
@@ -71,24 +115,15 @@ internal sealed class MidiSession
     private object Snapshot(Failure? rejection = null) => new
     {
         ok = rejection == null && failure == null, version = MidiProvider.Version, session = Id,
-        port = port.Id, transport = port.Transport, sent, playback, smf_sha256 = digest,
-        state = Closed ? "closed" : failure != null ? "faulted" : playing != null ? "playing" : "idle",
+        port = port.Alias, transport = port.Transport, sent, playback, smf_sha256 = digest,
+        state = Closed ? "closed" : failure != null ? "faulted" : active != null ? "playing" : "idle",
         error = rejection ?? failure
     };
 
-    private void Abort()
-    {
-        if (playing == null) return;
-        playing.Cancel();
-        playing = null;
-        playback = failure == null ? "stopped" : "failed";
-    }
-
     private void Fail(Failure error)
     {
-        failure = error;
-        Abort();
-        Record("failure", error);
+        Remember(error);
+        Emergency("failure");
     }
 
     private bool Connected()
@@ -97,73 +132,190 @@ internal sealed class MidiSession
         catch (Exception) { Fail(TransportError); return false; }
     }
 
-    private bool Send(byte[] bytes, string source, TimedMessage? e = null, long? start = null)
+    private object Receipt(long number, long dispatch, long? start = null, Transfer? run = null) =>
+        Row("receipt", new { sequence = number, dispatch_us = dispatch, actual_us = dispatch - start,
+            acceptance = port.Physical ? "alsa_enqueue_only" : "transport", delivery = "unverified" }, run);
+
+    private void Write(byte[] bytes)
     {
-        long sequence = sent + 1;
-        if (!Record("intent", new { sequence, source, hex = Convert.ToHexString(bytes),
-            tick = e?.Tick, due_us = e?.DueUs })) return false;
-        long dispatch = Now;
-        try { output!.Write(bytes); }
-        catch (Exception) { Fail(TransportError); return false; }
-        ++sent;
-        return Record("receipt", new { sequence, dispatch_us = dispatch, actual_us = dispatch - start });
+        output!.Write(bytes);
+        if (!port.Physical) return;
+        // Charge every fragment, including panic and the final fragment. No burst credit.
+        long until = Now + (bytes.Length * 1_000_000L + port.BytesPerSecond - 1) / port.BytesPerSecond;
+        // Avoid the coarse sleep timer on platforms running the simulated port.
+        while (OperatingSystem.IsLinux() && until - Now > 1500) Thread.Sleep(1);
+        while (Now < until) Thread.SpinWait(64);
     }
 
-    private void Silence(bool panic)
+    // Called under gate. Backends are nonblocking. Never wait for journal I/O
+    // before attempting F7 and the controller sequence. Bound the whole attempt.
+    private void Emergency(string reason)
     {
-        for (byte status = 0xB0; status <= 0xBF; status++)
+        var interrupted = active;
+        active = null;
+        interrupted?.Stop.Cancel();
+        if (interrupted?.Hash != null) playback = failure == null ? "stopped" : "failed";
+        long begin = Now, deadline = begin + 400_000;
+        bool needsEnd = pendingSysEx;
+        int attempted = 0, accepted = 0;
+        var rows = new List<object>(100) { Row(reason, failure, interrupted) };
+
+        void Attempt(byte[] bytes, string source)
         {
-            if (panic && (!Send([status, 64, 0], "panic") || !Send([status, 120, 0], "panic"))) return;
-            if (!Send([status, 123, 0], panic ? "panic" : "all_notes_off")) return;
+            if (output == null || Now >= deadline) return;
+            long number = ++sequence;
+            rows.Add(Row("intent", new { sequence = number, source, hex = Convert.ToHexString(bytes) }));
+            long dispatch = Now;
+            ++attempted;
+            try
+            {
+                Write(bytes);
+                if (bytes[0] == 0xF7) pendingSysEx = false;
+                ++accepted;
+                ++sent;
+                rows.Add(Receipt(number, dispatch));
+            }
+            catch (Exception) { Remember(TransportError); }
+        }
+
+        if (needsEnd) Attempt([0xF7], "sysex_end");
+        for (byte status = 0xB0; status <= 0xBF; ++status)
+        {
+            Attempt([status, 64, 0], "panic");
+            Attempt([status, 120, 0], "panic");
+            Attempt([status, 123, 0], "panic");
+        }
+        bool expired = output != null && attempted < (needsEnd ? 49 : 48);
+        if (expired) Remember(TransportError);
+        var result = new { reason, attempted, accepted, sysex_end = needsEnd, expired,
+            duration_us = Now - begin, primary = failure, secondary, delivery = "unverified" };
+        rows.Add(Row("safety", result));
+        foreach (var row in rows) if (!Append(row)) break;
+        if (journalBroken) Backup(result);
+        if (failure != null && interrupted?.Hash != null) playback = "failed";
+    }
+
+    // One lock acquisition per ordinary message or paced SysEx fragment.
+    // Control messages (reset and all_notes_off) are short and already hold gate.
+    private bool Send(byte[] bytes, string source, Transfer? run = null, TimedMessage? e = null,
+        long? start = null, CancellationToken ct = default)
+    {
+        int offset = 0;
+        long number = 0, dispatch = 0;
+        do
+        {
+            lock (gate)
+            {
+                while (run != null && active == run && Volatile.Read(ref controls) != 0)
+                    Monitor.Wait(gate);
+                if (run != null && active != run) return false;
+                if (ct.IsCancellationRequested)
+                {
+                    Emergency("cancelled");
+                    ct.ThrowIfCancellationRequested();
+                }
+                if (offset == 0)
+                {
+                    number = ++sequence;
+                    if (!Record("intent", new { sequence = number, source, hex = Convert.ToHexString(bytes),
+                        tick = e?.Tick, due_us = e?.DueUs }, run)) return false;
+                    dispatch = Now;
+                    pendingSysEx = bytes[0] == 0xF0;
+                }
+
+                int size = pendingSysEx ? output!.FragmentSize : 0;
+                int end = size == 0 ? bytes.Length : Math.Min(bytes.Length, offset + size);
+                try { Write(offset == 0 && end == bytes.Length ? bytes : bytes[offset..end]); }
+                catch (Exception) { Fail(TransportError); return false; }
+                offset = end;
+                if (offset == bytes.Length)
+                {
+                    pendingSysEx = false;
+                    ++sent;
+                    if (Append(Receipt(number, dispatch, start, run))) return true;
+                    Emergency("failure");
+                    return false;
+                }
+            }
+        } while (true);
+    }
+
+    public async Task<object> SendBatch(byte[][] events, CancellationToken ct)
+    {
+        using var run = new Transfer();
+        lock (gate)
+        {
+            if (Closed) return Snapshot(new("invalid_session", "Session closed."));
+            if (failure != null) return Snapshot(Faulted);
+            if (active != null) return Snapshot(Busy);
+            if (!Connected()) return Snapshot();
+            active = run;
+        }
+        await Task.Yield();
+        try
+        {
+            foreach (var bytes in events)
+                if (!Send(bytes, "direct", run, ct: ct)) break;
+            lock (gate)
+            {
+                if (active != run && failure == null)
+                    return Snapshot(new("busy", "Batch interrupted. Check receipts before replay."));
+                active = null;
+                return Snapshot();
+            }
+        }
+        catch
+        {
+            lock (gate) if (active == run) Emergency("cancelled");
+            throw;
         }
     }
 
     public object Call(string name, JsonElement input)
     {
+        Interlocked.Increment(ref controls);
         lock (gate)
         {
-            if (name == "midi_close") return Close();
-            if (failure != null && name != "midi_status")
-                return Snapshot(new("faulted", "Query midi_status for the failure, then close the session."));
-            if (Closed || failure != null || !Connected()) return Snapshot();
-            if (playing != null && name is "midi_send" or "midi_play_smf")
-                return Snapshot(new("busy", "Stop the current playback before sending another score or batch."));
-
-            switch (name)
+            try
             {
-                case "midi_send":
-                    foreach (var bytes in Messages.Batch(input.GetProperty("events")))
-                        if (!Send(bytes, "direct")) break;
-                    break;
-                case "midi_play_smf":
-                    return Start(Messages.Text(input, "smf_base64"));
-                case "midi_stop":
-                    if (playing != null) Interrupt("stop");
-                    break;
-                case "midi_all_notes_off":
-                    Silence(false);
-                    break;
-                case "midi_panic":
-                    Interrupt("panic");
-                    break;
-                case "midi_reset":
-                    byte[] reset = Messages.Reset(Messages.Text(input, "mode"));
-                    Interrupt("reset");
-                    if (failure == null) Send(reset, "reset");
-                    break;
-                case "midi_status":
-                    break;
-                default:
-                    throw new FormatException();
+                if (Closed) return name == "midi_status" ? Snapshot() : Snapshot(new("invalid_session", "Session closed."));
+                if (name == "midi_close") return Close();
+                if (name == "midi_panic" || (name == "midi_stop" && active != null))
+                {
+                    Emergency(name == "midi_stop" ? "stop" : "panic");
+                    return Snapshot();
+                }
+                if (failure != null) return name == "midi_status" ? Snapshot() : Snapshot(Faulted);
+                if (!Connected()) return Snapshot();
+                switch (name)
+                {
+                    case "midi_play_smf":
+                        if (active != null) return Snapshot(Busy);
+                        return Start(Messages.Text(input, "smf_base64"));
+                    case "midi_all_notes_off":
+                        if (pendingSysEx || (active != null && active.Hash == null)) return Snapshot(Busy);
+                        for (byte status = 0xB0; status <= 0xBF; ++status)
+                            if (!Send([status, 123, 0], "all_notes_off")) break;
+                        break;
+                    case "midi_reset":
+                        byte[] reset = Messages.Reset(Messages.Text(input, "mode"));
+                        Emergency("reset");
+                        if (failure == null) Send(reset, "reset");
+                        break;
+                    case "midi_status":
+                    case "midi_stop":
+                        break;
+                    default:
+                        throw new FormatException();
+                }
+                return Snapshot();
             }
-            return Snapshot();
+            finally
+            {
+                Interlocked.Decrement(ref controls);
+                Monitor.PulseAll(gate);
+            }
         }
-    }
-
-    private void Interrupt(string reason)
-    {
-        Abort();
-        if (Record(reason)) Silence(true);
     }
 
     private object Start(string encoded)
@@ -189,9 +341,9 @@ internal sealed class MidiSession
         }
         catch (Exception) { Fail(LogError); return Snapshot(); }
 
-        var run = playing = new CancellationTokenSource();
+        var run = active = new Transfer(digest);
         playback = "playing";
-        if (!Record("start", new { events = score.Events.Count, duration_us = score.DurationUs }))
+        if (!Record("start", new { events = score.Events.Count, duration_us = score.DurationUs }, run))
         {
             run.Dispose();
             return Snapshot();
@@ -202,11 +354,11 @@ internal sealed class MidiSession
         return Snapshot();
     }
 
-    private void Play(MidiScore score, CancellationTokenSource run)
+    private void Play(MidiScore score, Transfer run)
     {
         try
         {
-            var token = run.Token;
+            var token = run.Stop.Token;
             long start = Now;
             for (int i = 0; i <= score.Events.Count; i++)
             {
@@ -221,26 +373,24 @@ internal sealed class MidiSession
                         token.WaitHandle.WaitOne((int)Math.Min(250, (remaining - 1000) / 1000));
                     else Thread.SpinWait(64);
                     if (remaining > 250_000)
-                        lock (gate) if (playing != run || !Connected()) return;
+                        lock (gate) if (active != run || !Connected()) return;
                 }
-                lock (gate)
+                if (e != null)
                 {
-                    // No write or completion from an earlier generation can cross a stop/close.
-                    if (playing != run) return;
-                    if (e != null)
-                    {
-                        if (!Send(e.Bytes, "smf", e, start)) return;
-                    }
-                    else if (Connected() && Record("completed", new { actual_us = Now - start }))
+                    if (!Send(e.Bytes, "smf", run, e, start)) return;
+                }
+                else lock (gate)
+                {
+                    if (active == run && Connected() && Record("completed", new { actual_us = Now - start }, run))
                     {
                         playback = "completed";
-                        playing = null;
+                        active = null;
                     }
                 }
             }
         }
-        catch (OperationCanceledException) when (run.IsCancellationRequested) { }
-        catch (Exception) { lock (gate) if (playing == run) Fail(TransportError); }
+        catch (OperationCanceledException) when (run.Stop.IsCancellationRequested) { }
+        catch (Exception) { lock (gate) if (active == run) Fail(TransportError); }
         finally { lock (gate) run.Dispose(); }
     }
 
@@ -248,16 +398,14 @@ internal sealed class MidiSession
     {
         lock (gate)
         {
-            if (!Closed)
-            {
-                if (failure == null) Interrupt("closing");
-                try { output?.Dispose(); }
-                catch (Exception) { Fail(TransportError); }
-                Closed = true;
-                Record("closed", failure);
-                try { log.Dispose(); }
-                catch (Exception) { failure = LogError; }
-            }
+            if (Closed) return Snapshot();
+            if (output != null) Emergency("closing");
+            try { output?.Dispose(); }
+            catch (Exception) { Remember(TransportError); }
+            if (!Append(Row("closed", failure))) Backup(new { reason = "closed" });
+            try { log.Dispose(); }
+            catch (Exception) { Remember(LogError); Backup(new { reason = "journal_close" }); }
+            closed = true;
             return Snapshot();
         }
     }
